@@ -23,6 +23,14 @@
             <groupId>io.casehub</groupId>
             <artifactId>casehub-desiredstate-goal-resolver</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-desiredstate-goal-yaml</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-desiredstate-goal-probe</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.springframework.boot</groupId>
