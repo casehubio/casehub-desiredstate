@@ -71,8 +71,9 @@ public class GoalAutoConfiguration {
                     var url = urls.nextElement();
                     if ("file".equals(url.getProtocol())) {
                         java.io.File dir = new java.io.File(url.toURI());
-                        if (dir.isDirectory()) {
-                            for (java.io.File f : dir.listFiles()) {
+                        java.io.File[] files = dir.isDirectory() ? dir.listFiles() : null;
+                            if (files != null) {
+                                for (java.io.File f : files) {
                                 if (f.getName().endsWith(".yaml") || f.getName().endsWith(".yml")) {
                                     paths.add("META-INF/desiredstate/goals/" + f.getName());
                                 }
