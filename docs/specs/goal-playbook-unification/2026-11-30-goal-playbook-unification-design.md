@@ -241,6 +241,11 @@ goal/
                   ResolvedGoalGraph. Optional GOAP fields (GoalEffect, GoalCost).
                   Depends on yaml-plugin-api (step Action/Result contracts).
                   No CDI, no Spring, no desiredstate-api.
+                  Note: the yaml-plugin-api dependency couples goal-core to the
+                  platform step SPI. This is a conscious trade-off — the SPI is
+                  small and stable. If engine integration later needs a step-free
+                  goal-core, the condition/action contracts can be abstracted behind
+                  a goal-core-owned interface with a yaml-plugin-api adapter.
 
   resolver/       casehub-desiredstate-goal-resolver
                   Simple backward-chaining GoalPlanner implementation.
@@ -429,34 +434,72 @@ for-each: ${config.web-servers}
       size: ${each.size}
 ```
 
+## Goal Discovery and Registry
+
+### Discovery
+
+Goal definition files are discovered via classpath scan at `META-INF/desiredstate/goals/*.yaml`
+— one goal per file, mirroring existing patterns (one plugin per YAML, one bridge per YAML).
+
+Annotation-declared goals (`@Goal` classes) are discovered via Jandex index scan, same as
+`@DesiredState` and `@NodeTypeId` today.
+
+### Naming and Conflicts
+
+Goal names are globally unique. Duplicate names from different classpath sources cause a
+build-time error (Quarkus deployment) or startup error (Spring auto-config) with both sources
+identified. Namespacing via dotted names (e.g., `connectors.signal-cli-installed`) is recommended
+for cross-module goals.
+
+### Registry Scope
+
+The `GoalRegistry` is application-scoped (one per deployment). Per-tenant isolation is handled
+at the execution layer (same goal definitions, different actual state per tenant), consistent
+with how `DesiredStateGraph` and `ReconciliationLoop` scope today.
+
 ## Goal Resolution Algorithm
 
 The backward-chaining resolver is a single-class implementation:
 
 ```
 resolve(targetGoal, registry, actualState):
+  0. Initialize visited = empty set (cycle detection)
   1. Look up targetGoal in GoalRegistry
-  2. Evaluate satisfied-when conditions against actualState
+  2. If targetGoal in visited: error — circular dependency
+     (report the full cycle chain for diagnostics)
+  3. Add targetGoal to visited
+  4. Evaluate satisfied-when conditions against actualState
      - If satisfied: return (goal already met, no action needed)
-  3. For each requires entry:
+  5. For each requires entry:
      a. Named dependency (requires: signal-cli-running)
-        -> Look up goal by name, recurse
+        -> Look up goal by name, recurse with visited
      b. Capability query (requires: capability: sms/receive)
         -> Query registry for goals that provide this capability
-        -> Pick available provider (first configured/installed)
-        -> Recurse on selected provider's goal
-  4. Add goal to ResolvedGoalGraph with:
+        -> Rank by #@priority(N) (highest wins), declaration order as tiebreaker
+        -> Pick first available (condition-satisfied or achievable)
+        -> Recurse on selected provider's goal with visited
+  6. Add goal to ResolvedGoalGraph with:
      - Condition probes as actual-state check
      - Achieve steps as provisioner action
      - Dependency edges from requires resolution
-  5. Return ResolvedGoalGraph
+  7. Return ResolvedGoalGraph
 ```
 
 Complexity: O(G) where G is the number of goals in the transitive closure. No combinatorial
-search — each goal's requires edges tell you exactly what's needed.
+search — each goal's requires edges tell you exactly what's needed. Cycle detection adds O(1)
+per goal via the visited set.
 
-For capability queries with multiple providers, the resolver picks the first available. No
-cost optimisation. Domains needing smarter selection upgrade to the engine's GOAP planner.
+For capability queries with multiple providers, the resolver ranks by `#@priority(N)` annotation
+on the provider's `#@provides` declaration (highest wins, declaration order as tiebreaker).
+Domains needing cost-sensitive selection upgrade to the engine's GOAP planner.
+
+### Achievement Failure
+
+When a goal's achieve steps succeed but `satisfied-when` still returns false on re-check,
+this is an **achievement failure** — distinct from drift (where a previously-satisfied goal
+regresses). The adapter maps this to `FaultType.ACHIEVEMENT_FAILED`, which triggers the goal's
+`#@fault-policy` or the domain's default fault policy. This prevents silent loops where a goal
+is endlessly re-achieved without converging.
 
 ## Desiredstate Plugin YAML Consolidation
 
@@ -507,6 +550,10 @@ Explicit integration tests for every mapping above, using the existing `testing/
 11. **One-shot execution** — goal graph resolves and achieves in single pass
 12. **State changes during planning** — achieving goal A satisfies condition for goal B
 13. **Platform YAML features** — retry, timeout, parallel, try/catch work in achieve blocks
+14. **Cycle detection** — circular goal dependencies produce clear error with cycle chain
+15. **Achievement failure** — achieve succeeds but condition still false → `ACHIEVEMENT_FAILED` fault
+16. **Capability priority** — `#@priority(N)` on providers determines resolution order
+17. **Duplicate goal names** — two goals with same name from different sources → build error
 
 ## References
 
