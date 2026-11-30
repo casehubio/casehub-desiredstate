@@ -1,0 +1,64 @@
+package io.casehub.desiredstate.goal;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+
+public record GoalDefinition(
+        String name,
+        String description,
+        Set<String> provides,
+        List<GoalRequirement> requires,
+        List<ConditionProbe> satisfiedWhen,
+        List<AchieveAction> achieve,
+        Map<String, Object> metadata,
+        int priority) {
+
+    public GoalDefinition {
+        Objects.requireNonNull(name, "Goal name must not be null");
+        if (description == null) description = "";
+        if (provides == null) provides = Set.of();
+        provides = Set.copyOf(provides);
+        if (requires == null) requires = List.of();
+        requires = List.copyOf(requires);
+        if (satisfiedWhen == null) satisfiedWhen = List.of();
+        satisfiedWhen = List.copyOf(satisfiedWhen);
+        if (achieve == null) achieve = List.of();
+        achieve = List.copyOf(achieve);
+        if (metadata == null) metadata = Map.of();
+        metadata = Map.copyOf(metadata);
+    }
+
+    public static Builder builder(String name) {
+        return new Builder(name);
+    }
+
+    public static final class Builder {
+        private final String name;
+        private String description = "";
+        private Set<String> provides = Set.of();
+        private List<GoalRequirement> requires = List.of();
+        private List<ConditionProbe> satisfiedWhen = List.of();
+        private List<AchieveAction> achieve = List.of();
+        private Map<String, Object> metadata = Map.of();
+        private int priority;
+
+        private Builder(String name) {
+            this.name = name;
+        }
+
+        public Builder description(String description) { this.description = description; return this; }
+        public Builder provides(Set<String> provides) { this.provides = provides; return this; }
+        public Builder requires(List<GoalRequirement> requires) { this.requires = requires; return this; }
+        public Builder satisfiedWhen(List<ConditionProbe> satisfiedWhen) { this.satisfiedWhen = satisfiedWhen; return this; }
+        public Builder achieve(List<AchieveAction> achieve) { this.achieve = achieve; return this; }
+        public Builder metadata(Map<String, Object> metadata) { this.metadata = metadata; return this; }
+        public Builder priority(int priority) { this.priority = priority; return this; }
+
+        public GoalDefinition build() {
+            return new GoalDefinition(name, description, provides, requires,
+                    satisfiedWhen, achieve, metadata, priority);
+        }
+    }
+}
