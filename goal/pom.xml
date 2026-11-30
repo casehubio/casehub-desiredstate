@@ -18,5 +18,6 @@
         <module>core</module>
         <module>resolver</module>
         <module>yaml</module>
+        <module>annotations</module>
     </modules>
 </project>
