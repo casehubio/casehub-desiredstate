@@ -21,5 +21,7 @@
         <module>annotations</module>
         <module>adapter-ds</module>
         <module>adapter-playbook</module>
+        <module>runtime</module>
+        <module>runtime-spring</module>
     </modules>
 </project>
