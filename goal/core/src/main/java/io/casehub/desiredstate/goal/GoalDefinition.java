@@ -13,7 +13,14 @@ public record GoalDefinition(
         List<ConditionProbe> satisfiedWhen,
         List<AchieveAction> achieve,
         Map<String, Object> metadata,
-        int priority) {
+        int priority,
+        String forEach) {
+
+    public GoalDefinition(String name, String description, Set<String> provides,
+                          List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
+                          List<AchieveAction> achieve, Map<String, Object> metadata, int priority) {
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null);
+    }
 
     public GoalDefinition {
         Objects.requireNonNull(name, "Goal name must not be null");
@@ -30,6 +37,10 @@ public record GoalDefinition(
         metadata = Map.copyOf(metadata);
     }
 
+    public boolean hasForEach() {
+        return forEach != null && !forEach.isBlank();
+    }
+
     public static Builder builder(String name) {
         return new Builder(name);
     }
@@ -43,6 +54,7 @@ public record GoalDefinition(
         private List<AchieveAction> achieve = List.of();
         private Map<String, Object> metadata = Map.of();
         private int priority;
+        private String forEach;
 
         private Builder(String name) {
             this.name = name;
@@ -55,10 +67,11 @@ public record GoalDefinition(
         public Builder achieve(List<AchieveAction> achieve) { this.achieve = achieve; return this; }
         public Builder metadata(Map<String, Object> metadata) { this.metadata = metadata; return this; }
         public Builder priority(int priority) { this.priority = priority; return this; }
+        public Builder forEach(String forEach) { this.forEach = forEach; return this; }
 
         public GoalDefinition build() {
             return new GoalDefinition(name, description, provides, requires,
-                    satisfiedWhen, achieve, metadata, priority);
+                    satisfiedWhen, achieve, metadata, priority, forEach);
         }
     }
 }

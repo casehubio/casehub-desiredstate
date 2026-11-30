@@ -47,6 +47,7 @@ public class GoalYamlParser {
         String name = requireField(root, "goal");
         String description = textOrDefault(root, "description", "");
         int priority = root.has("priority") ? root.get("priority").asInt() : 0;
+        String forEach = textOrDefault(root, "for-each", null);
 
         Set<String> provides = parseProvides(root);
         List<GoalRequirement> requires = parseRequires(root);
@@ -55,7 +56,7 @@ public class GoalYamlParser {
         Map<String, Object> metadata = parseMetadata(root);
 
         return new GoalDefinition(name, description, provides, requires,
-                satisfiedWhen, achieve, metadata, priority);
+                satisfiedWhen, achieve, metadata, priority, forEach);
     }
 
     private Set<String> parseProvides(JsonNode root) {
