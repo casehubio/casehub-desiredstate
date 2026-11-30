@@ -19,5 +19,6 @@
         <module>resolver</module>
         <module>yaml</module>
         <module>annotations</module>
+        <module>adapter-ds</module>
     </modules>
 </project>
