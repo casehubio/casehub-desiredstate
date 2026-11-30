@@ -17,5 +17,6 @@
     <modules>
         <module>core</module>
         <module>resolver</module>
+        <module>yaml</module>
     </modules>
 </project>
