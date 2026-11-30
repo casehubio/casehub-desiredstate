@@ -294,20 +294,58 @@ Connectors depends on `goal/core` + `goal/adapter-playbook`.
 Desiredstate's reconciliation runtime depends on `goal/core` + `goal/adapter-ds`.
 Neither consumer sees the other's types.
 
-### Future: Shared Core with Engine
+### Engine GOAP Integration — Classpath-Activated Planner Swap
 
-When the engine integration is built, `goal/core` becomes the shared module:
+The `GoalPlanner` SPI follows desiredstate's established `@DefaultBean` / classpath-activation
+pattern (same as `SimpleTransitionExecutor` → `CaseTransitionExecutor`, `NoOpHumanNodeHandler` →
+`WorkItemHumanNodeHandler`):
 
 ```
-goal/core (shared types — foundation-tier)
-  ^                    ^
-goal/resolver        engine GOAP planner
-(backward chaining)  (A*, cost optimisation, PlanningMode.ADAPTIVE)
+goal/core (GoalPlanner SPI — foundation-tier)
+  ^                         ^
+goal/resolver             engine-goal-adapter (new engine module)
+@DefaultBean              @ApplicationScoped (displaces @DefaultBean)
+(backward chaining)       (A*, cost optimisation, PlanningMode.ADAPTIVE)
 ```
 
-Both implement `GoalPlanner`. The YAML surface extends with `#@effect`, `#@cost`, `#@benefit`
-annotations that the simple resolver ignores and the engine planner consumes. Same goal YAML,
-different planners — the domain chooses which is active.
+```java
+// goal/core — the SPI
+public interface GoalPlanner {
+    ResolvedGoalGraph plan(String targetGoal, GoalRegistry registry, ActualState state);
+}
+
+// goal/resolver — ships as default, foundation-tier
+@DefaultBean @ApplicationScoped
+public class BackwardChainingGoalPlanner implements GoalPlanner { ... }
+
+// engine-goal-adapter — classpath-activated, displaces default
+@ApplicationScoped
+public class EngineGoalPlanner implements GoalPlanner {
+    // Uses engine's GOAP: A*, cost optimisation, @Effect matching
+    // Reads #@effect, #@cost, #@benefit from GoalDefinition optional metadata
+    // Falls back to backward chaining for goals without GOAP annotations
+}
+```
+
+**This solves a key gap in the YAML end-to-end story.** Engine's GOAL system was previously
+Java-only (`@Goal`, `@Effect`, `@Cost` annotations). With this design, YAML-only users gain
+access to the full GOAP capabilities via `#@effect`, `#@cost`, `#@benefit` annotations —
+no Java required. The engine-goal-adapter reads these from `GoalDefinition.metadata()` and
+feeds them to the existing GOAP planner.
+
+Activation is a single dependency change:
+
+| Classpath | Planner | GOAP annotations |
+|---|---|---|
+| `goal/resolver` only | `BackwardChainingGoalPlanner` | Ignored (harmless metadata) |
+| `goal/resolver` + `engine-goal-adapter` | `EngineGoalPlanner` | Active — A*, cost, effects |
+
+No YAML changes, no migration. The same goal definitions work with both planners. Domains
+start with the simple resolver and add the engine adapter when they need cost-aware planning.
+
+The engine-goal-adapter module lives in the engine repo (orchestration-tier), depending on
+`goal/core` (foundation-tier). This preserves the tier boundary — desiredstate never depends
+on engine, engine depends on desiredstate's goal SPI.
 
 ## Unified Planning
 
