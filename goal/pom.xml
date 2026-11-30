@@ -23,5 +23,6 @@
         <module>adapter-playbook</module>
         <module>runtime</module>
         <module>runtime-spring</module>
+        <module>probe</module>
     </modules>
 </project>
