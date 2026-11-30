@@ -20,5 +20,6 @@
         <module>yaml</module>
         <module>annotations</module>
         <module>adapter-ds</module>
+        <module>adapter-playbook</module>
     </modules>
 </project>
