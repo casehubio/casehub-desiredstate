@@ -4,3 +4,4 @@
 |------|------|-------|
 | [2026-11-04-mdp03-the-surface-area-of-sleep.md](2026-11-04-mdp03-the-surface-area-of-sleep.md) | 2026-11-04 | Closing the suspend/resume audit gaps: declaration surfaces, lifecycle hooks, scheduled teaching scenario |
 | [2026-11-06-mdp02-four-kinds-of-wrong.md](2026-11-06-mdp02-four-kinds-of-wrong.md) | 2026-11-06 | Drift policy intelligence — four conditions, graceful dissolution, and the autonomy gradient |
+| [2026-11-30-mdp01-four-repos-one-goal-model.md](2026-11-30-mdp01-four-repos-one-goal-model.md) | 2026-11-30 | Goal model crosses four repo boundaries — engine CDI displacement, Signal setup goals, ops infrastructure with forEach |

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#666"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="420" fill="#fafafa" rx="8"/>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" font-size="15" font-weight="600" fill="#333">Goal Model — Cross-Repo Integration</text>
+
+  <!-- desiredstate box -->
+  <rect x="20" y="50" width="200" height="160" rx="6" fill="#e8f4fd" stroke="#4a9eda" stroke-width="1.5"/>
+  <text x="120" y="72" text-anchor="middle" font-weight="600" fill="#2a6496">desiredstate</text>
+  <text x="35" y="95" fill="#444" font-size="11">GoalDefinition + forEach</text>
+  <text x="35" y="113" fill="#444" font-size="11">GoalYamlParser</text>
+  <text x="35" y="131" fill="#444" font-size="11">BackwardChainingGoalPlanner</text>
+  <text x="35" y="149" fill="#444" font-size="11">GoalPreFlightAdapter</text>
+  <text x="35" y="167" fill="#444" font-size="11">ConditionProbeEvaluator</text>
+  <text x="35" y="185" fill="#444" font-size="11">GoalRuntimeBeans (@DefaultBean)</text>
+
+  <!-- engine box -->
+  <rect x="260" y="50" width="200" height="100" rx="6" fill="#fdf2e8" stroke="#da8a4a" stroke-width="1.5"/>
+  <text x="360" y="72" text-anchor="middle" font-weight="600" fill="#96622a">engine</text>
+  <text x="275" y="95" fill="#444" font-size="11">EngineGoalPlanner</text>
+  <text x="275" y="113" fill="#444" font-size="11">  @ApplicationScoped</text>
+  <text x="275" y="131" fill="#666" font-size="11">  displaces @DefaultBean</text>
+
+  <!-- connectors box -->
+  <rect x="500" y="50" width="200" height="130" rx="6" fill="#e8fde8" stroke="#4ada4a" stroke-width="1.5"/>
+  <text x="600" y="72" text-anchor="middle" font-weight="600" fill="#2a962a">connectors</text>
+  <text x="515" y="95" fill="#444" font-size="11">signal-cli-installed.yaml</text>
+  <text x="515" y="113" fill="#444" font-size="11">signal-cli-running.yaml</text>
+  <text x="515" y="131" fill="#444" font-size="11">sms-receive.yaml</text>
+  <text x="515" y="149" fill="#444" font-size="11">signal-registered.yaml</text>
+  <text x="515" y="167" fill="#666" font-size="11">condition probes: cmd, http, cap</text>
+
+  <!-- ops box -->
+  <rect x="260" y="180" width="200" height="130" rx="6" fill="#fde8fd" stroke="#da4ada" stroke-width="1.5"/>
+  <text x="360" y="202" text-anchor="middle" font-weight="600" fill="#962a96">ops</text>
+  <text x="275" y="225" fill="#444" font-size="11">vpc.yaml (terraform-state)</text>
+  <text x="275" y="243" fill="#444" font-size="11">web-server.yaml (for-each)</text>
+  <text x="275" y="261" fill="#444" font-size="11">database.yaml (health-check)</text>
+  <text x="275" y="279" fill="#444" font-size="11">InfraGoalSchemaRegistrar</text>
+  <text x="275" y="297" fill="#666" font-size="11">PlaybookSchemaDescriptor</text>
+
+  <!-- Arrows: desiredstate → engine -->
+  <line x1="220" y1="100" x2="258" y2="100" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="239" y="93" text-anchor="middle" fill="#888" font-size="9">SPI</text>
+
+  <!-- Arrows: desiredstate → connectors -->
+  <path d="M220,130 Q380,45 498,100" fill="none" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="380" y="68" text-anchor="middle" fill="#888" font-size="9">YAML goals</text>
+
+  <!-- Arrows: desiredstate → ops -->
+  <line x1="175" y1="212" x2="258" y2="240" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="200" y="230" fill="#888" font-size="9">YAML + forEach</text>
+
+  <!-- Flow diagram at bottom -->
+  <rect x="40" y="340" width="120" height="36" rx="4" fill="#fff" stroke="#999"/>
+  <text x="100" y="362" text-anchor="middle" fill="#333" font-size="11">Goal YAML</text>
+
+  <line x1="162" y1="358" x2="188" y2="358" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <rect x="190" y="340" width="120" height="36" rx="4" fill="#fff" stroke="#999"/>
+  <text x="250" y="362" text-anchor="middle" fill="#333" font-size="11">GoalYamlParser</text>
+
+  <line x1="312" y1="358" x2="338" y2="358" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <rect x="340" y="340" width="120" height="36" rx="4" fill="#fff" stroke="#999"/>
+  <text x="400" y="362" text-anchor="middle" fill="#333" font-size="11">GoalPlanner</text>
+
+  <line x1="462" y1="358" x2="488" y2="358" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <rect x="490" y="340" width="120" height="36" rx="4" fill="#fff" stroke="#999"/>
+  <text x="550" y="362" text-anchor="middle" fill="#333" font-size="11">PreFlightAdapter</text>
+
+  <line x1="612" y1="358" x2="638" y2="358" stroke="#666" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+  <rect x="640" y="340" width="60" height="36" rx="4" fill="#e8f4fd" stroke="#4a9eda"/>
+  <text x="670" y="362" text-anchor="middle" fill="#2a6496" font-size="11">Steps</text>
+
+  <text x="360" y="400" text-anchor="middle" fill="#888" font-size="10">Parse → Plan → Adapt: same pipeline, any domain</text>
+</svg>
