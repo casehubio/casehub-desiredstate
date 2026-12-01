@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 520" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="ar2" markerWidth="7" markerHeight="5" refX="7" refY="2.5" orient="auto">
+      <path d="M0,0 L7,2.5 L0,5" fill="#94a3b8"/>
+    </marker>
+    <style>
+      .bx { rx: 6; ry: 6; }
+      .hd { font-size: 13px; fill: #1e293b; font-weight: 700; }
+      .bd { font-size: 10.5px; fill: #475569; }
+      .cat { font-size: 11px; fill: #64748b; font-weight: 600; letter-spacing: 0.5px; }
+      .dep { stroke: #94a3b8; stroke-width: 1; fill: none; stroke-dasharray: 4,3; }
+    </style>
+  </defs>
+
+  <!-- Title -->
+  <text x="410" y="22" text-anchor="middle" font-size="14" fill="#1e293b" font-weight="700">Goal-Driven Playbooks Across Domains</text>
+
+  <!-- ═══ CLOUD DEPLOYMENT ═══ -->
+  <text x="30" y="55" class="cat">Cloud Deployment</text>
+  <rect x="20" y="65" width="175" height="80" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="bx"/>
+  <text x="107" y="85" text-anchor="middle" class="hd">web-service-running</text>
+  <text x="107" y="100" text-anchor="middle" class="bd">requires: app, dns, loadbalancer</text>
+  <text x="107" y="113" text-anchor="middle" class="bd">satisfied-when: health-check 200</text>
+  <text x="107" y="126" text-anchor="middle" class="bd">achieve: configure-routing</text>
+  <text x="107" y="139" text-anchor="middle" class="bd">→ skip if already healthy</text>
+
+  <rect x="220" y="65" width="175" height="80" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="bx"/>
+  <text x="307" y="85" text-anchor="middle" class="hd">database-available</text>
+  <text x="307" y="100" text-anchor="middle" class="bd">provides: database</text>
+  <text x="307" y="113" text-anchor="middle" class="bd">satisfied-when: port-check 5432</text>
+  <text x="307" y="126" text-anchor="middle" class="bd">achieve: provision-rds</text>
+  <text x="307" y="139" text-anchor="middle" class="bd">→ skip if port responds</text>
+
+  <path d="M220,105 L195,105" class="dep" marker-end="url(#ar2)"/>
+
+  <!-- ═══ IOT FLEET ═══ -->
+  <text x="450" y="55" class="cat">IoT Fleet Management</text>
+  <rect x="430" y="65" width="175" height="80" fill="#ecfdf5" stroke="#10b981" stroke-width="1" class="bx"/>
+  <text x="517" y="85" text-anchor="middle" class="hd">firmware-current</text>
+  <text x="517" y="100" text-anchor="middle" class="bd">for-each: devices.csv</text>
+  <text x="517" y="113" text-anchor="middle" class="bd">satisfied-when: version == 2.1</text>
+  <text x="517" y="126" text-anchor="middle" class="bd">achieve: ota-update</text>
+  <text x="517" y="139" text-anchor="middle" class="bd">→ skip already-updated devices</text>
+
+  <rect x="630" y="65" width="175" height="80" fill="#ecfdf5" stroke="#10b981" stroke-width="1" class="bx"/>
+  <text x="717" y="85" text-anchor="middle" class="hd">device-reachable</text>
+  <text x="717" y="100" text-anchor="middle" class="bd">for-each: devices.csv</text>
+  <text x="717" y="113" text-anchor="middle" class="bd">satisfied-when: health-check</text>
+  <text x="717" y="126" text-anchor="middle" class="bd">achieve: wake-on-lan</text>
+  <text x="717" y="139" text-anchor="middle" class="bd">→ skip online devices</text>
+
+  <path d="M630,105 L605,105" class="dep" marker-end="url(#ar2)"/>
+
+  <!-- ═══ DATA PIPELINE ═══ -->
+  <text x="30" y="180" class="cat">Data Pipeline</text>
+  <rect x="20" y="190" width="175" height="80" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" class="bx"/>
+  <text x="107" y="210" text-anchor="middle" class="hd">gold-tier-ready</text>
+  <text x="107" y="225" text-anchor="middle" class="bd">requires: silver-validated</text>
+  <text x="107" y="238" text-anchor="middle" class="bd">satisfied-when: quality score</text>
+  <text x="107" y="251" text-anchor="middle" class="bd">achieve: transform + enrich</text>
+  <text x="107" y="264" text-anchor="middle" class="bd">→ skip if quality threshold met</text>
+
+  <rect x="220" y="190" width="175" height="80" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" class="bx"/>
+  <text x="307" y="210" text-anchor="middle" class="hd">silver-validated</text>
+  <text x="307" y="225" text-anchor="middle" class="bd">requires: bronze-ingested</text>
+  <text x="307" y="238" text-anchor="middle" class="bd">satisfied-when: schema valid</text>
+  <text x="307" y="251" text-anchor="middle" class="bd">achieve: validate + dedupe</text>
+  <text x="307" y="264" text-anchor="middle" class="bd">→ skip if schema matches</text>
+
+  <path d="M220,230 L195,230" class="dep" marker-end="url(#ar2)"/>
+
+  <!-- ═══ COMPLIANCE ═══ -->
+  <text x="450" y="180" class="cat">Security &amp; Compliance</text>
+  <rect x="430" y="190" width="175" height="80" fill="#fff1f2" stroke="#f43f5e" stroke-width="1" class="bx"/>
+  <text x="517" y="210" text-anchor="middle" class="hd">soc2-compliant</text>
+  <text x="517" y="225" text-anchor="middle" class="bd">requires: encrypted, logged,</text>
+  <text x="517" y="238" text-anchor="middle" class="bd">  access-audited, certs-valid</text>
+  <text x="517" y="251" text-anchor="middle" class="bd">→ planner evaluates each</text>
+  <text x="517" y="264" text-anchor="middle" class="bd">→ acts only on violations</text>
+
+  <rect x="630" y="190" width="175" height="80" fill="#fff1f2" stroke="#f43f5e" stroke-width="1" class="bx"/>
+  <text x="717" y="210" text-anchor="middle" class="hd">certs-valid</text>
+  <text x="717" y="225" text-anchor="middle" class="bd">satisfied-when: expiry > 30d</text>
+  <text x="717" y="238" text-anchor="middle" class="bd">achieve: renew-certificate</text>
+  <text x="717" y="251" text-anchor="middle" class="bd">→ drift policy: exempt during</text>
+  <text x="717" y="264" text-anchor="middle" class="bd">  maintenance windows</text>
+
+  <path d="M630,230 L605,230" class="dep" marker-end="url(#ar2)"/>
+
+  <!-- ═══ DISASTER RECOVERY ═══ -->
+  <text x="30" y="310" class="cat">Disaster Recovery</text>
+  <rect x="20" y="320" width="250" height="80" fill="#faf5ff" stroke="#8b5cf6" stroke-width="1" class="bx"/>
+  <text x="145" y="340" text-anchor="middle" class="hd">system-operational</text>
+  <text x="145" y="355" text-anchor="middle" class="bd">requires: db-running, app-deployed, dns-configured</text>
+  <text x="145" y="368" text-anchor="middle" class="bd">Planner evaluates current state → plans only what's down.</text>
+  <text x="145" y="381" text-anchor="middle" class="bd">DB survived? Skip it. App crashed? Redeploy. DNS stale? Fix it.</text>
+  <text x="145" y="394" text-anchor="middle" class="bd">Same goal declaration, different plan every time.</text>
+
+  <!-- ═══ MULTI-ENVIRONMENT ═══ -->
+  <text x="400" y="310" class="cat">Environment Promotion</text>
+  <rect x="380" y="320" width="250" height="80" fill="#f0f9ff" stroke="#0ea5e9" stroke-width="1" class="bx"/>
+  <text x="505" y="340" text-anchor="middle" class="hd">staging-parity</text>
+  <text x="505" y="355" text-anchor="middle" class="bd">Same goals as production, different satisfied-when probes.</text>
+  <text x="505" y="368" text-anchor="middle" class="bd">Staging has the DB but not the app → plan provisions app only.</text>
+  <text x="505" y="381" text-anchor="middle" class="bd">Production has everything → plan is empty. Already converged.</text>
+  <text x="505" y="394" text-anchor="middle" class="bd">One declaration, N environments, correct plan each time.</text>
+
+  <!-- Bottom: Key insight -->
+  <rect x="100" y="440" width="620" height="55" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" stroke-dasharray="5,4" class="bx"/>
+  <text x="410" y="462" text-anchor="middle" font-size="12" fill="#475569" font-weight="600">The playbook author declares what "done" looks like.</text>
+  <text x="410" y="480" text-anchor="middle" font-size="12" fill="#64748b">The planner evaluates current state, resolves dependencies, and builds the minimal plan.</text>
+</svg>
