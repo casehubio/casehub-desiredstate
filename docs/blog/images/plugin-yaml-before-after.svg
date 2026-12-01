@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#555" stroke-width="1.2"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="400" y="28" text-anchor="middle" font-size="16" font-weight="bold" fill="#222">Plugin YAML Step Resolution — Before / After</text>
+
+  <!-- BEFORE column -->
+  <text x="200" y="60" text-anchor="middle" font-size="14" font-weight="bold" fill="#c44">Before</text>
+
+  <rect x="60" y="75" width="280" height="40" rx="6" fill="#fff3f3" stroke="#c44" stroke-width="1.5"/>
+  <text x="200" y="100" text-anchor="middle" font-weight="600" fill="#922">PluginParser.parseSteps()</text>
+
+  <line x1="200" y1="115" x2="200" y2="140" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="90" y="145" width="220" height="32" rx="5" fill="#ffe8e8" stroke="#c44"/>
+  <text x="200" y="166" text-anchor="middle" fill="#922">Flat PluginStep only</text>
+
+  <rect x="60" y="200" width="280" height="40" rx="6" fill="#fff3f3" stroke="#c44" stroke-width="1.5"/>
+  <text x="200" y="225" text-anchor="middle" font-weight="600" fill="#922">DesiredStatePrimitiveRegistrar</text>
+
+  <line x1="200" y1="240" x2="200" y2="265" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="70" y="270" width="260" height="32" rx="5" fill="#ffe8e8" stroke="#c44"/>
+  <text x="200" y="291" text-anchor="middle" fill="#922">Manual Definition.of() × 4</text>
+
+  <rect x="60" y="325" width="280" height="40" rx="6" fill="#fff3f3" stroke="#c44" stroke-width="1.5"/>
+  <text x="200" y="350" text-anchor="middle" font-weight="600" fill="#922">VariableResolver.withObjectScope()</text>
+
+  <line x1="200" y1="365" x2="200" y2="390" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="80" y="395" width="240" height="32" rx="5" fill="#ffe8e8" stroke="#c44"/>
+  <text x="200" y="416" text-anchor="middle" fill="#922">Duplicated in 2 classes</text>
+
+  <!-- AFTER column -->
+  <text x="600" y="60" text-anchor="middle" font-size="14" font-weight="bold" fill="#2a7">After</text>
+
+  <rect x="460" y="75" width="280" height="40" rx="6" fill="#f0faf4" stroke="#2a7" stroke-width="1.5"/>
+  <text x="600" y="100" text-anchor="middle" font-weight="600" fill="#186">Walker.resolve()</text>
+
+  <line x1="600" y1="115" x2="600" y2="140" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="470" y="145" width="260" height="32" rx="5" fill="#e0f5eb" stroke="#2a7"/>
+  <text x="600" y="166" text-anchor="middle" fill="#186">14 ResolvedStep variants</text>
+
+  <rect x="460" y="200" width="280" height="40" rx="6" fill="#f0faf4" stroke="#2a7" stroke-width="1.5"/>
+  <text x="600" y="225" text-anchor="middle" font-weight="600" fill="#186">@Plugin records + APT</text>
+
+  <line x1="600" y1="240" x2="600" y2="265" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="470" y="270" width="260" height="32" rx="5" fill="#e0f5eb" stroke="#2a7"/>
+  <text x="600" y="291" text-anchor="middle" fill="#186">Auto-registered via AptPluginSource</text>
+
+  <rect x="460" y="325" width="280" height="40" rx="6" fill="#f0faf4" stroke="#2a7" stroke-width="1.5"/>
+  <text x="600" y="350" text-anchor="middle" font-weight="600" fill="#186">DomainVariableSource</text>
+
+  <line x1="600" y1="365" x2="600" y2="390" stroke="#555" marker-end="url(#arr)"/>
+
+  <rect x="470" y="395" width="260" height="32" rx="5" fill="#e0f5eb" stroke="#2a7"/>
+  <text x="600" y="416" text-anchor="middle" fill="#186">withDomainSources() — shared</text>
+
+  <!-- Arrows from before to after -->
+  <line x1="340" y1="95" x2="460" y2="95" stroke="#888" stroke-dasharray="6,4" marker-end="url(#arr)"/>
+  <line x1="340" y1="220" x2="460" y2="220" stroke="#888" stroke-dasharray="6,4" marker-end="url(#arr)"/>
+  <line x1="340" y1="345" x2="460" y2="345" stroke="#888" stroke-dasharray="6,4" marker-end="url(#arr)"/>
+
+  <!-- Net effect -->
+  <text x="400" y="465" text-anchor="middle" font-size="12" fill="#666">Net: 870 lines deleted, 3 parallel infrastructures → 1 platform path</text>
+</svg>
