@@ -15,6 +15,7 @@ import io.casehub.desiredstate.plugin.model.PluginParser;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
 import io.casehub.yaml.core.condition.ConditionEvaluator;
 import io.casehub.yaml.plugin.api.MapServiceRegistry;
+import io.casehub.yaml.step.catalog.AptPluginSource;
 import io.casehub.yaml.step.catalog.CompositePluginRegistry;
 import io.casehub.yaml.step.eval.CatalogStepRunner;
 import io.casehub.yaml.step.eval.StepRunner;
@@ -185,10 +186,12 @@ class PluginIntegrationTest {
 
     private StepRunner createRunner(ConditionEvaluator condEval) {
         var registry = new CompositePluginRegistry();
-        new DesiredStatePrimitiveRegistrar(condEval,
-                new com.fasterxml.jackson.databind.ObjectMapper(), new java.io.StringWriter())
-                .registerAll(registry);
-        return new CatalogStepRunner(registry, new MapServiceRegistry());
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        new AptPluginSource(mapper).populate(registry);
+        var services = new MapServiceRegistry();
+        services.register(ConditionEvaluator.class, condEval);
+        services.register(com.fasterxml.jackson.databind.ObjectMapper.class, mapper);
+        return new CatalogStepRunner(registry, services);
     }
 
     private static PluginDescriptor toDescriptor(PluginModel model) {

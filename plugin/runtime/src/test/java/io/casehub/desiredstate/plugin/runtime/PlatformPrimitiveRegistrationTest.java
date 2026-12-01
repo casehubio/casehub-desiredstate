@@ -1,13 +1,9 @@
 package io.casehub.desiredstate.plugin.runtime;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.casehub.yaml.core.condition.ConditionEvaluator;
-import io.casehub.yaml.plugin.api.Portability;
 import io.casehub.yaml.step.catalog.AptPluginSource;
 import io.casehub.yaml.step.catalog.CompositePluginRegistry;
 import org.junit.jupiter.api.Test;
-
-import java.io.StringWriter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -24,30 +20,25 @@ class PlatformPrimitiveRegistrationTest {
     }
 
     @Test
-    void platformPrimitivesNotOverriddenByWriterFallback() {
+    void desiredStatePrimitivesAutoRegisterViaApt() {
         var registry = new CompositePluginRegistry();
         new AptPluginSource(new ObjectMapper()).populate(registry);
-        new DesiredStatePrimitiveRegistrar(
-                new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr)),
-                new ObjectMapper(), new StringWriter())
-                .registerAll(registry);
 
-        var restCall = registry.resolve("rest-call").get();
-        assertThat(restCall.portability()).isNotEqualTo(Portability.TS);
+        assertThat(registry.resolve("compare-state")).isPresent();
+        assertThat(registry.resolve("json-extract")).isPresent();
+        assertThat(registry.resolve("graphql-call")).isPresent();
+        assertThat(registry.resolve("approval-gate")).isPresent();
     }
 
     @Test
-    void allBuiltInPrimitivesResolveAfterFullRegistration() {
+    void allPrimitivesResolveFromAptOnly() {
         var registry = new CompositePluginRegistry();
         new AptPluginSource(new ObjectMapper()).populate(registry);
-        new DesiredStatePrimitiveRegistrar(
-                new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr)),
-                new ObjectMapper(), new StringWriter())
-                .registerAll(registry);
 
-        for (String name : PluginValidator.BUILT_IN_PRIMITIVES) {
+        for (String name : java.util.List.of("rest-call", "graphql-call", "json-extract",
+                "compare-state", "assert", "approval-gate")) {
             assertThat(registry.resolve(name))
-                    .as("primitive '%s' should resolve", name)
+                    .as("primitive '%s' should resolve via APT", name)
                     .isPresent();
         }
     }

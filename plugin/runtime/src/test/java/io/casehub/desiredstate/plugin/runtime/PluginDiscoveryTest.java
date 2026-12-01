@@ -8,6 +8,7 @@ import io.casehub.desiredstate.plugin.model.PluginParser;
 import io.casehub.yaml.core.condition.ConditionEvaluator;
 import io.casehub.yaml.plugin.api.MapServiceRegistry;
 import io.casehub.yaml.plugin.api.Result;
+import io.casehub.yaml.step.catalog.AptPluginSource;
 import io.casehub.yaml.step.catalog.CompositePluginRegistry;
 import io.casehub.yaml.step.eval.CatalogStepRunner;
 import io.casehub.yaml.step.eval.StructuralStepEvaluator;
@@ -44,10 +45,12 @@ class PluginDiscoveryTest {
         var condEval = new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr));
         var evaluator = new StructuralStepEvaluator(condEval);
         var registry = new CompositePluginRegistry();
-        new DesiredStatePrimitiveRegistrar(condEval,
-                new com.fasterxml.jackson.databind.ObjectMapper(),
-                new StringWriter()).registerAll(registry);
-        var runner = new CatalogStepRunner(registry, new MapServiceRegistry());
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        new AptPluginSource(mapper).populate(registry);
+        var services = new MapServiceRegistry();
+        services.register(ConditionEvaluator.class, condEval);
+        services.register(com.fasterxml.jackson.databind.ObjectMapper.class, mapper);
+        var runner = new CatalogStepRunner(registry, services);
 
         List<BeanRegistration> beans = new PluginDiscovery()
                 .discoverAll(List.of(), evaluator, runner, ref -> Map.of());
@@ -65,10 +68,12 @@ class PluginDiscoveryTest {
         });
         var evaluator = new StructuralStepEvaluator(condEval);
         var registry = new CompositePluginRegistry();
-        new DesiredStatePrimitiveRegistrar(condEval,
-                new com.fasterxml.jackson.databind.ObjectMapper(),
-                new StringWriter()).registerAll(registry);
-        var runner = new CatalogStepRunner(registry, new MapServiceRegistry());
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        new AptPluginSource(mapper).populate(registry);
+        var services = new MapServiceRegistry();
+        services.register(ConditionEvaluator.class, condEval);
+        services.register(com.fasterxml.jackson.databind.ObjectMapper.class, mapper);
+        var runner = new CatalogStepRunner(registry, services);
 
         List<BeanRegistration> beans = new PluginDiscovery()
                 .discoverAll(List.of(mockResourcePlugin), evaluator, runner,

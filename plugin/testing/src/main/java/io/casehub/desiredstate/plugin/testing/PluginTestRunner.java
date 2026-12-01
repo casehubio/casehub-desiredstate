@@ -10,7 +10,7 @@ import io.casehub.desiredstate.api.NodeType;
 import io.casehub.desiredstate.api.ProvisionContext;
 import io.casehub.desiredstate.api.ProvisionResult;
 import io.casehub.desiredstate.plugin.api.YamlNodeSpec;
-import io.casehub.desiredstate.plugin.runtime.DesiredStatePrimitiveRegistrar;
+import io.casehub.yaml.step.catalog.AptPluginSource;
 import io.casehub.desiredstate.plugin.runtime.PluginDescriptor;
 import io.casehub.desiredstate.plugin.runtime.YamlPluginActualStateAdapter;
 import io.casehub.desiredstate.plugin.runtime.YamlPluginProvisioner;
@@ -111,9 +111,7 @@ public class PluginTestRunner {
 
     private StepRunner createRunner() {
         var registry = new CompositePluginRegistry();
-        new DesiredStatePrimitiveRegistrar(conditionEvaluator,
-                new com.fasterxml.jackson.databind.ObjectMapper(), new StringWriter())
-                .registerAll(registry);
+        new AptPluginSource(new com.fasterxml.jackson.databind.ObjectMapper()).populate(registry);
         return new CatalogStepRunner(registry, new MapServiceRegistry());
     }
 

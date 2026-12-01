@@ -3,7 +3,7 @@ package io.casehub.desiredstate.plugin.spring;
 import io.casehub.desiredstate.api.BeanRegistration;
 import io.casehub.desiredstate.plugin.model.PluginModel;
 import io.casehub.desiredstate.plugin.model.PluginParser;
-import io.casehub.desiredstate.plugin.runtime.DesiredStatePrimitiveRegistrar;
+
 import io.casehub.desiredstate.plugin.runtime.PluginDescriptor;
 import io.casehub.desiredstate.plugin.runtime.PluginDiscovery;
 import io.casehub.yaml.core.condition.ConditionEvaluator;
@@ -66,15 +66,10 @@ public class DesiredStatePluginAutoConfiguration implements SmartInitializingSin
 
     @Bean
     @ConditionalOnMissingBean
-    PluginRegistry pluginRegistry(ObjectProvider<ConditionEvaluator> conditionEvaluators,
-                                  ObjectProvider<ObjectMapper> objectMappers) {
+    PluginRegistry pluginRegistry(ObjectProvider<ObjectMapper> objectMappers) {
         var registry = new CompositePluginRegistry();
         var mapper = objectMappers.getIfAvailable(ObjectMapper::new);
         new AptPluginSource(mapper).populate(registry);
-        var condEval = conditionEvaluators.getIfAvailable(
-                () -> new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr.trim())));
-        new DesiredStatePrimitiveRegistrar(condEval, mapper,
-                DesiredStatePrimitiveRegistrar.logWriter()).registerAll(registry);
         return registry;
     }
 

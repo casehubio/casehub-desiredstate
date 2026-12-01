@@ -7,7 +7,9 @@ import io.casehub.desiredstate.api.NodeStatus;
 import io.casehub.desiredstate.api.NodeType;
 import io.casehub.desiredstate.plugin.api.YamlNodeSpec;
 import io.casehub.desiredstate.plugin.api.PluginSpecSchema;
-import io.casehub.desiredstate.plugin.runtime.primitives.CompareStatePrimitive;
+import io.casehub.yaml.step.catalog.AptPluginSource;
+import io.casehub.yaml.step.catalog.CompositePluginRegistry;
+import io.casehub.yaml.step.eval.CatalogStepRunner;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
 import io.casehub.yaml.core.condition.ConditionEvaluator;
 import io.casehub.yaml.plugin.api.MapServiceRegistry;
@@ -46,15 +48,13 @@ class YamlPluginActualStateAdapterTest {
     }
 
     private YamlPluginActualStateAdapter createAdapter(PluginDescriptor descriptor) {
-        var condEval         = new ConditionEvaluator(YamlPluginActualStateAdapterTest::evaluateExpression);
-        var comparePrimitive = new CompareStatePrimitive(condEval);
-        StepRunner runner = (step, resolver) -> {
-            if (step instanceof ResolvedStep.PluginStep ps && "compare-state".equals(ps.name())) {
-                Map<String, Object> resolved = resolver.resolveMap(ps.params(), "step");
-                return comparePrimitive.execute(resolved, new MapServiceRegistry());
-            }
-            return Result.failed("unknown step: " + step);
-        };
+        var condEval = new ConditionEvaluator(YamlPluginActualStateAdapterTest::evaluateExpression);
+        var registry = new CompositePluginRegistry();
+        new AptPluginSource(new com.fasterxml.jackson.databind.ObjectMapper()).populate(registry);
+        var services = new MapServiceRegistry();
+        services.register(ConditionEvaluator.class, condEval);
+        services.register(com.fasterxml.jackson.databind.ObjectMapper.class, new com.fasterxml.jackson.databind.ObjectMapper());
+        StepRunner runner = new CatalogStepRunner(registry, services);
         var evaluator = new StructuralStepEvaluator(condEval);
         return new YamlPluginActualStateAdapter(
                 Map.of(TEST_TYPE, descriptor), evaluator, runner, ref -> Map.of());

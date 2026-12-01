@@ -42,17 +42,11 @@ public class PluginRuntimeBeans {
     @Produces
     @DefaultBean
     @ApplicationScoped
-    PluginRegistry pluginRegistry(Instance<ConditionEvaluator> conditionEvaluators,
-                                  Instance<ObjectMapper> objectMappers) {
+    PluginRegistry pluginRegistry(Instance<ObjectMapper> objectMappers) {
         var registry = new CompositePluginRegistry();
         var mapper = objectMappers.isResolvable()
                 ? objectMappers.get() : new ObjectMapper();
         new AptPluginSource(mapper).populate(registry);
-        var condEval = conditionEvaluators.isResolvable()
-                ? conditionEvaluators.get()
-                : new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr.trim()));
-        new DesiredStatePrimitiveRegistrar(condEval, mapper,
-                DesiredStatePrimitiveRegistrar.logWriter()).registerAll(registry);
         return registry;
     }
 
