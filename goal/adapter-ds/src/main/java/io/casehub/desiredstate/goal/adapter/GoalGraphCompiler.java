@@ -27,7 +27,7 @@ public class GoalGraphCompiler implements GoalCompiler<ResolvedGoalGraph> {
 
             NodeId nodeId = NodeId.of(resolved.name());
             GoalNodeSpec spec = new GoalNodeSpec(resolved.definition());
-            nodes.add(new DesiredNode(nodeId, spec, HumanGating.NONE));
+            nodes.add(new DesiredNode(nodeId, spec, resolved.definition().humanGating()));
 
             for (String depName : goals.dependenciesOf(resolved.name())) {
                 if (goals.goals().stream().anyMatch(g -> g.name().equals(depName) && !g.alreadySatisfied())) {

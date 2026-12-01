@@ -5,6 +5,7 @@ import io.casehub.desiredstate.api.Dependency;
 import io.casehub.desiredstate.api.DesiredNode;
 import io.casehub.desiredstate.api.DesiredStateGraph;
 import io.casehub.desiredstate.api.DesiredStateGraphFactory;
+import io.casehub.desiredstate.api.HumanGating;
 import io.casehub.desiredstate.api.NodeId;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
@@ -111,4 +112,34 @@ class GoalGraphCompilerTest {
         assertThat(graph.dependenciesOf(NodeId.of("b"))).contains(NodeId.of("a"));
         assertThat(graph.roots()).contains(NodeId.of("a"));
     }
+
+
+    @Test
+    void approvalRequiredPropagatedToDesiredNode() {
+        var registry = new InMemoryGoalRegistry();
+        registry.register(GoalDefinition.builder("gated-goal")
+                                        .humanGating(HumanGating.PROVISION_ONLY)
+                                        .build());
+
+        ResolvedGoalGraph resolved = planner.plan("gated-goal", registry, goal -> false);
+        CompilationResult result   = compiler.compile(resolved, factory);
+
+        DesiredStateGraph graph = ((CompilationResult.SingleGraph) result).graph();
+        DesiredNode       node  = graph.nodes().get(NodeId.of("gated-goal"));
+        assertThat(node.humanGating()).isEqualTo(HumanGating.PROVISION_ONLY);
+    }
+
+    @Test
+    void noHumanGatingDefaultsToNone() {
+        var registry = new InMemoryGoalRegistry();
+        registry.register(GoalDefinition.builder("ungated").build());
+
+        ResolvedGoalGraph resolved = planner.plan("ungated", registry, goal -> false);
+        CompilationResult result   = compiler.compile(resolved, factory);
+
+        DesiredStateGraph graph = ((CompilationResult.SingleGraph) result).graph();
+        DesiredNode       node  = graph.nodes().get(NodeId.of("ungated"));
+        assertThat(node.humanGating()).isEqualTo(HumanGating.NONE);
+    }
+
 }
