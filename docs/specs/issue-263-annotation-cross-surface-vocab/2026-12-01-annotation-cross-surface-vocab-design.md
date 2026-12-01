@@ -47,50 +47,64 @@ domain-specific annotation extensibility.
 
 ### 1. Annotation Extraction Wiring
 
-Each parser reads raw YAML text, calls `AnnotationExtractor.extract(rawText)`, then passes the
-`AnnotationMap` to Walker's 3-arg `resolve(steps, registry, annotationMap)`.
+#### The AnnotationExtractor gap
 
-**GoalYamlParser** has one step list (achieve) — full-document extraction works directly:
-- Document-level annotations → goal metadata (`#@cost`, `#@effect`, `#@benefit`, `#@precondition`,
-  `#@on-failure`, `#@approval-required`, `#@condition`)
-- Step-level annotations → achieve step decorators (`#@timeout`, `#@retry`, etc.)
+`AnnotationExtractor.extract()` enters step-counting mode only on two triggers: a line matching
+`steps:` or the YAML document separator `---`. Goal YAML uses `achieve:` as its step container —
+the extractor does not recognize it. Additionally, once `inSteps` is set, it never resets —
+multi-section plugin YAML produces entangled hierarchical indices across all sections.
 
-**PluginParser** has five step-containing sections (actual-state, provision, deprovision, suspend,
-resume) — full-document extraction with index remapping:
+#### Platform addition: `AnnotationExtractor.extractSection()`
 
-1. `AnnotationExtractor.extract(rawText)` once on the full document
-2. For each section, `annotationMap.forStepRange(sectionOffset, stepCount)` creates a remapped
-   sub-map with indices starting from 0
-3. Pass sub-map to `Walker.resolve(sectionSteps, registry, subMap)`
-
-### 2. AnnotationMap.forStepRange() — Platform Addition
-
-New method on the `AnnotationMap` record:
+New static method on `AnnotationExtractor`:
 
 ```java
-public AnnotationMap forStepRange(int offset, int count) {
-    Map<String, List<Annotation>> remapped = new LinkedHashMap<>();
-    for (var entry : stepAnnotations.entrySet()) {
-        String key = entry.getKey();
-        int dotIndex = key.indexOf('.');
-        int topLevel = Integer.parseInt(dotIndex >= 0 ? key.substring(0, dotIndex) : key);
-        if (topLevel >= offset && topLevel < offset + count) {
-            String newKey = dotIndex >= 0
-                ? (topLevel - offset) + key.substring(dotIndex)
-                : String.valueOf(topLevel - offset);
-            remapped.put(newKey, entry.getValue());
-        }
-    }
-    return new AnnotationMap(documentAnnotations, remapped);
-}
+public static AnnotationMap extractSection(String sectionText)
 ```
 
-Hierarchical key remapping:
-- Global `"2"` with offset 2 → `"0"`
-- Global `"2.0"` → `"0.0"`
-- Global `"3.1.0"` → `"1.1.0"`
+Enters step mode immediately — all `- ` list items are steps from the start. `#@` annotations
+before the first `- ` are document-level. This method is designed for callers that already know
+their text fragment contains a step list.
 
-Document-level annotations are preserved — they apply to the plugin as a whole.
+The existing `extract(String yamlText)` is unchanged — it continues to work for playbook YAML
+where `steps:` and `---` are the correct triggers.
+
+#### GoalYamlParser — two-pass extraction
+
+GoalYamlParser has one step list (`achieve:`) plus document-level goal annotations:
+
+1. `AnnotationExtractor.extract(rawText)` on the full document — captures document-level
+   annotations (`#@cost`, `#@effect`, `#@goal`, `#@on-failure`, `#@approval-required`,
+   `#@condition`). Step-level annotations are ignored (extractor never enters step mode
+   because there is no `steps:` trigger — this is correct).
+2. Extract the raw text of the `achieve:` section via line scanning (find `achieve:` at the
+   goal document's indentation level, capture all lines until the next top-level key or EOF).
+3. `AnnotationExtractor.extractSection(achieveRawText)` — captures step-level annotations
+   (`#@timeout`, `#@retry`, etc.) with correct indices starting from 0.
+4. Pass the step `AnnotationMap` to `Walker.resolve(achieveSteps, registry, stepAnnotationMap)`.
+
+GoalYamlParser already reads the full YAML text for Jackson parsing. The achieve section line
+scanning adds minimal overhead.
+
+GoalYamlParser gains a `PluginRegistry` constructor parameter (currently the no-arg constructor
+passes `null`). GoalDiscovery must provide a `PluginRegistry` to enable Walker resolution of
+achieve steps.
+
+#### PluginParser — per-section extraction
+
+PluginParser has five step-containing sections (actual-state, provision, deprovision, suspend,
+resume):
+
+1. `AnnotationExtractor.extract(rawText)` on the full document — captures document-level
+   plugin annotations.
+2. For each step section: extract the section's raw text via line scanning (find the section
+   key, capture all lines at deeper indentation until the next peer-level key).
+3. `AnnotationExtractor.extractSection(sectionRawText)` per section — step indices start
+   from 0 for each section independently.
+4. Pass per-section `AnnotationMap` to `Walker.resolve(sectionSteps, registry, sectionMap)`.
+
+This avoids the index entanglement problem entirely — each section gets its own independent
+extraction pass with correct indices.
 
 ### 3. GOAP Planning Metadata Annotations
 
@@ -105,28 +119,61 @@ top-level fields) is removed — `#@` annotations are the only source.
 | `#@effect(key=value, ...)` | `effect` | `Map<String, Boolean>` | `#@effect(database=present)` |
 | `#@precondition(key=value, ...)` | `precondition` | `Map<String, Boolean>` | `#@precondition(database=absent)` |
 
-`GoalYamlParser.parseMetadata(AnnotationMap)` replaces `parseMetadata(JsonNode)`:
+`GoalYamlParser.parseMetadata(AnnotationMap)` replaces `parseMetadata(JsonNode)`.
+`AnnotationMap.forDocument(String)` returns `Optional<Annotation>`:
 
 ```java
 private Map<String, Object> parseMetadata(AnnotationMap annotations) {
     Map<String, Object> metadata = new HashMap<>();
-    var cost = annotations.forDocument("cost");
-    if (cost != null) metadata.put("cost", Double.parseDouble(cost.stringArg(0)));
-    var benefit = annotations.forDocument("benefit");
-    if (benefit != null) metadata.put("benefit", Double.parseDouble(benefit.stringArg(0)));
-    var effect = annotations.forDocument("effect");
-    if (effect != null) metadata.put("effect", namedArgsToMap(effect));
-    var precondition = annotations.forDocument("precondition");
-    if (precondition != null) metadata.put("precondition", namedArgsToMap(precondition));
+    annotations.forDocument("cost").ifPresent(a ->
+        metadata.put("cost", Double.parseDouble(a.stringArg(0))));
+    annotations.forDocument("benefit").ifPresent(a ->
+        metadata.put("benefit", Double.parseDouble(a.stringArg(0))));
+    annotations.forDocument("effect").ifPresent(a ->
+        metadata.put("effect", annotationArgsToMap(a)));
+    annotations.forDocument("precondition").ifPresent(a ->
+        metadata.put("precondition", annotationArgsToMap(a)));
     return metadata.isEmpty() ? Map.of() : metadata;
+}
+
+private static Map<String, Boolean> annotationArgsToMap(Annotation annotation) {
+    Map<String, Boolean> map = new LinkedHashMap<>();
+    for (AnnotationArg arg : annotation.args()) {
+        if (arg instanceof AnnotationArg.Named named) {
+            map.put(named.name(), parseBooleanValue(named.value()));
+        }
+    }
+    return map;
+}
+
+private static boolean parseBooleanValue(String value) {
+    return switch (value) {
+        case "present", "true", "yes" -> true;
+        case "absent", "false", "no" -> false;
+        default -> Boolean.parseBoolean(value);
+    };
 }
 ```
 
-**EngineGoalPlanner needs zero changes** — it reads `metadata.get("cost")`, `metadata.get("effect")`
-as before. The only addition is `metadata.get("precondition")` for `#@precondition`:
+The `annotationArgsToMap()` utility iterates `Annotation.args()`, collecting `Named` args into
+a map. The boolean mapping is explicit: `present`/`true`/`yes` → true, `absent`/`false`/`no` →
+false. This supports the natural `#@effect(database=present)` syntax.
+
+Also remove `fault-policy:` from YAML key parsing (replaced by `#@on-failure`).
+
+**EngineGoalPlanner** — existing `cost`/`effect`/`benefit` metadata reading is unchanged.
+One addition: `precondition` reading and `hasGoapMetadata()` update:
 
 ```java
-// In toGoapAction() — add precondition reading alongside existing effect/cost/benefit
+// hasGoapMetadata() — add "precondition" to the check
+private boolean hasGoapMetadata(GoalDefinition goal) {
+    return goal.metadata().containsKey("effect")
+        || goal.metadata().containsKey("cost")
+        || goal.metadata().containsKey("benefit")
+        || goal.metadata().containsKey("precondition");
+}
+
+// toGoapAction() — add precondition reading alongside existing effect/cost/benefit
 Map<String, Boolean> preconditions = new HashMap<>();
 // existing: requirements-based preconditions
 for (GoalRequirement req : goal.requires()) {
@@ -149,22 +196,32 @@ feeds cost functions and world-state effects. Same YAML, richer semantics when e
 
 ### 4. Extension Annotations
 
-#### 4a. `#@on-failure(skip|abort)` — Goal-Level Fault Handling
+#### 4a. `#@on-failure(skip|abort|retry)` — Goal-Level Fault Handling
 
 Document-level annotation on goal files. GoalYamlParser reads it and populates the `fault-policy`
-metadata key. Maps to existing `ThresholdFaultPolicy` infrastructure.
+metadata key. Convention-based mapping to `ThresholdFaultPolicy`:
 
 ```yaml
 #@goal(signal-cli-installed)
-#@on-failure(retry: 2, escalate: intervention)
+#@on-failure(retry)
 ```
+
+Annotation syntax maps to ThresholdFaultPolicy via conventions:
+
+| Syntax | ThresholdFaultPolicy mapping |
+|---|---|
+| `#@on-failure(skip)` | No fault policy — faults are ignored |
+| `#@on-failure(abort)` | Single tier: threshold=1, action=fail (immediate stop) |
+| `#@on-failure(retry)` | Single tier: threshold=3, action=retry (3 attempts before fault) |
+| `#@on-failure(retry, escalate: review)` | Two tiers: threshold=1→retry, threshold=3→addReviewNode |
+
+Default fault types: `PROVISION_FAILED`, `ACHIEVEMENT_FAILED`. Namespace: derived from goal name.
+FaultCountStore: injected via CDI (uses whichever store is on classpath).
 
 GoalYamlParser maps to metadata:
 ```java
-var onFailure = annotations.forDocument("on-failure");
-if (onFailure != null) {
-    metadata.put("fault-policy", parseFaultPolicy(onFailure));
-}
+annotations.forDocument("on-failure").ifPresent(a ->
+    metadata.put("fault-policy", parseFaultPolicy(a)));
 ```
 
 The goal-to-DesiredStateGraph adapter (`GoalGraphCompiler`) reads `fault-policy` from metadata
@@ -183,7 +240,11 @@ The adapter propagates to `DesiredNode.humanGating`.
 This maps to `HumanGating.PROVISION_ONLY` on the compiled `DesiredNode`. The existing
 `PlanApprovalPolicy` / `HumanNodeHandler` infrastructure handles the rest.
 
-New field on `GoalDefinition`: `HumanGating humanGating` (default `NONE`).
+New field on `GoalDefinition`: `HumanGating humanGating` added after `forEach` (10th component).
+Pre-release, no backward compatibility needed — all callers (GoalYamlParser, tests, adapters)
+update to the new canonical constructor. The existing secondary constructor gains a `humanGating`
+parameter. `GoalGraphCompiler.compile()` reads `goal.humanGating()` and propagates to
+`DesiredNode` via `GoalNodeSpec` (which wraps `GoalDefinition`).
 
 #### 4c. `#@condition(${spec.enabled})` — Conditional Goal Inclusion
 
@@ -199,10 +260,22 @@ Semantics: `#@condition` answers "is this goal relevant to this deployment?" —
 satisfied?" (that's `#@satisfied-when`). Evaluated once at startup against `DomainVariableSource`
 beans.
 
-GoalDiscovery filters:
+**GoalDiscovery infrastructure changes:** GoalDiscovery currently constructs `new GoalYamlParser()`
+(no-arg, null PluginRegistry) and has no `VariableResolver`. To support `#@condition`:
+
+1. `GoalYamlParser.parse()` returns a new `GoalParseResult(GoalDefinition goal, AnnotationMap annotations)`
+   instead of just `GoalDefinition`. The AnnotationMap is needed by GoalDiscovery for condition
+   evaluation.
+2. `GoalDiscovery` gains constructor parameters: `PluginRegistry` (for Walker step resolution in
+   achieve blocks) and `VariableResolver` (for condition evaluation). In Quarkus deployment, these
+   come from build items. In Spring auto-config, they come from bean injection.
+3. GoalDiscovery filters after parsing:
+
 ```java
-if (annotations.forDocument("condition") != null) {
-    String expr = annotations.forDocument("condition").stringArg(0);
+GoalParseResult result = parser.parse(yamlText);
+Optional<Annotation> condition = result.annotations().forDocument("condition");
+if (condition.isPresent()) {
+    String expr = condition.get().stringArg(0);
     Object resolved = variableResolver.resolve(expr);
     if (!Truthiness.isTrue(resolved)) {
         continue; // skip this goal
@@ -211,8 +284,7 @@ if (annotations.forDocument("condition") != null) {
 ```
 
 Uses existing platform infrastructure: `VariableResolver.resolve()` for `${...}` interpolation,
-`Truthiness.isTrue()` (yaml-core) for boolean evaluation of the resolved value. No new platform
-methods needed.
+`Truthiness.isTrue()` (yaml-core) for boolean evaluation of the resolved value.
 
 #### 4d. `#@audit(name)` — Step-Level Audit Trail Naming
 
@@ -227,19 +299,22 @@ changes needed. The consumer is the execution layer.
       args: [install, signal-cli]
 ```
 
-`NodeStepExecutor` reads the `audit` annotation from the step being executed and includes the
-audit name in emitted CloudEvent data:
+The consumer is the **plugin step execution pipeline** (`YamlPluginProvisioner` → `CatalogStepRunner`),
+not `NodeStepExecutor` (which operates on `DesiredNode` objects, not `ResolvedStep`).
+
+`CatalogStepRunner` or `StructuralStepEvaluator` reads the `audit` annotation from the
+`ResolvedStep` being executed and includes the audit name in emitted CloudEvent data:
 
 ```java
 List<Annotation> stepAnnotations = step.annotations();
 var audit = stepAnnotations.stream()
     .filter(a -> "audit".equals(a.name()))
     .findFirst();
-// Include audit.stringArg(0) in CloudEvent data alongside nodeId and step type
+// Include audit.get().stringArg(0) in CloudEvent data alongside nodeId and step type
 ```
 
-`ReconciliationEventEmitter` enriches `ReconciliationCompletedData` with audit names from steps
-that executed in the cycle.
+CloudEvent enrichment happens at the step execution layer where `ResolvedStep` is available,
+not at the desired-state node layer.
 
 #### 4e. `DomainAnnotationHandler` SPI — Custom Annotation Registry
 
@@ -259,9 +334,26 @@ public record AnnotationContext(
 ) {}
 ```
 
-Walker discovers `DomainAnnotationHandler` implementations via its existing registry pattern.
-After merging migrated decorators and attaching annotations to the step, Walker calls each
-handler whose `handledAnnotations()` matches:
+**Discovery mechanism:** Walker is a final class with static methods — it has no instance state
+or CDI injection. Handlers are passed as an additional parameter via a new `resolve()` overload:
+
+```java
+public static List<ResolvedStep> resolve(
+        List<Map<String, Object>> steps,
+        PluginRegistry registry,
+        AnnotationMap annotations,
+        List<DomainAnnotationHandler> handlers) {
+    // existing resolution logic, then:
+    // after merging migrated decorators and attaching annotations to each step,
+    // call handlers for non-migrated annotations
+}
+```
+
+The existing 2-arg and 3-arg overloads delegate to this 4-arg version with
+`List.of()` for handlers (backward compatible).
+
+After merging migrated decorators, Walker calls each handler whose `handledAnnotations()`
+matches:
 
 ```java
 for (DomainAnnotationHandler handler : handlers) {
@@ -274,9 +366,13 @@ for (DomainAnnotationHandler handler : handlers) {
 }
 ```
 
-**Validation:** Walker logs a warning for step-level annotations that are neither migrated
-decorators nor handled by any `DomainAnnotationHandler`. This catches typos (`#@timout` instead
-of `#@timeout`) without breaking unknown-to-this-deployment annotations.
+Callers (GoalYamlParser, PluginParser, PlaybookRunnerCore) collect `DomainAnnotationHandler`
+implementations via CDI `Instance<DomainAnnotationHandler>` and pass them to Walker.
+
+**Validation:** Walker logs a warning (deduplicated per annotation name, not per step) for
+step-level annotations that are neither migrated decorators nor handled by any
+`DomainAnnotationHandler`. This catches typos (`#@timout` instead of `#@timeout`) without
+flooding logs for unknown-to-this-deployment annotations.
 
 ### 5. Annotation Vocabulary Summary
 
@@ -297,9 +393,9 @@ After this work, the full `#@` annotation vocabulary:
 | `#@cancel(condition)` | step | all | Walker → decorators | no |
 | `#@mutex(name)` | step | all | Walker → decorators | no |
 | `#@inject(type)` | step | all | InjectionResolver | no |
-| `#@audit(name)` | step | all | NodeStepExecutor → CloudEvent | no |
+| `#@audit(name)` | step | all | CatalogStepRunner → CloudEvent | no |
 | `#@goal(name)` | document | goal | GoalYamlParser | no |
-| `#@description(text)` | document | goal, playbook | GoalYamlParser, PlaybookRunnerCore | no |
+| `#@description(text)` | document | goal | GoalYamlParser | no |
 | `#@provides(capabilities)` | document | goal | GoalYamlParser | no |
 | `#@requires(goals)` | document | goal | GoalYamlParser | no |
 | `#@satisfied-when` | document | goal | GoalYamlParser | no |
@@ -367,7 +463,7 @@ through Walker, and appear on `ResolvedStep.decorators()` or `ResolvedStep.annot
 | `#@timeout` on goal achieve step | goal | step-level | decorators.timeout set |
 | `#@retry` on goal achieve step | goal | step-level | decorators.retry set |
 | `#@inject` on goal achieve step | goal | step-level | InjectionBinding extracted |
-| Annotation on each plugin section | plugin | step-level | Per-section extraction + forStepRange works |
+| Annotation on each plugin section | plugin | step-level | Per-section extractSection works |
 | Multiple annotations on same step | both | step-level | Composition works |
 
 ### GOAP Annotation Tests (Section 2)
@@ -393,7 +489,7 @@ through Walker, and appear on `ResolvedStep.decorators()` or `ResolvedStep.annot
 | `#@condition(${config.enabled})` with enabled=true → goal registered | GoalDiscovery |
 | `#@condition(${config.enabled})` with enabled=false → goal not registered | GoalDiscovery |
 | `#@audit(step-name)` preserved on ResolvedStep.annotations() | Walker |
-| `#@audit(step-name)` appears in emitted CloudEvent data | NodeStepExecutor |
+| `#@audit(step-name)` appears in emitted CloudEvent data | CatalogStepRunner |
 | DomainAnnotationHandler receives matching annotations | Walker + SPI |
 | Unknown annotation produces warning (not error) | Walker validation |
 
@@ -401,10 +497,13 @@ through Walker, and appear on `ResolvedStep.decorators()` or `ResolvedStep.annot
 
 | Test | Verifies |
 |---|---|
-| `AnnotationMap.forStepRange(offset, count)` remaps indices correctly | Platform |
-| `forStepRange` with hierarchical keys ("2.0.1") remaps correctly | Platform |
-| `forStepRange` preserves document-level annotations | Platform |
+| `AnnotationExtractor.extractSection()` enters step mode immediately | Platform |
+| `extractSection` with `#@` before first `- ` → document-level annotations | Platform |
+| `extractSection` with `#@` before `- ` items → step-level annotations | Platform |
+| `extractSection` hierarchical keys for nested blocks | Platform |
 | Annotation composition: `#@retry(3) #@timeout(30s)` on same step | Platform |
+| Walker 4-arg resolve calls DomainAnnotationHandler for matching annotations | Platform |
+| Walker 4-arg resolve logs deduplicated warning for unknown annotations | Platform |
 
 ## Module Changes
 
@@ -412,26 +511,25 @@ through Walker, and appear on `ResolvedStep.decorators()` or `ResolvedStep.annot
 
 | Module | Change |
 |---|---|
-| `yaml-core` | Add `AnnotationMap.forStepRange(int offset, int count)` |
-| `yaml-step-runtime` | Add `DomainAnnotationHandler` SPI, Walker calls handlers after migrated decorators, unknown annotation warnings |
-| `yaml-step-runtime` | Add `AnnotationContext` record |
+| `yaml-core` | Add `AnnotationExtractor.extractSection(String sectionText)` — enters step mode immediately |
+| `yaml-step-runtime` | Add `DomainAnnotationHandler` SPI, `AnnotationContext` record |
+| `yaml-step-runtime` | Walker: new 4-arg `resolve()` overload accepting `List<DomainAnnotationHandler>`, deduplicated unknown annotation warnings |
 
 ### Desiredstate
 
 | Module | Change |
 |---|---|
-| `goal/yaml` | `GoalYamlParser` — call `AnnotationExtractor.extract()`, pass `AnnotationMap` to Walker 3-arg resolve, `parseMetadata(AnnotationMap)` replaces `parseMetadata(JsonNode)`, read `#@on-failure`, `#@approval-required`, `#@condition` |
-| `goal/core` | `GoalDefinition` — add `humanGating` field (default NONE) |
-| `goal/core` | Remove YAML key support for `effect:`, `cost:`, `benefit:` fields |
-| `goal/runtime` | `GoalDiscovery` — evaluate `#@condition` expressions, filter goals |
-| `plugin/runtime` | `PluginParser` — call `AnnotationExtractor.extract()`, use `forStepRange()` per section, pass sub-maps to Walker 3-arg resolve |
-| `goal/adapter-ds` | `GoalGraphCompiler` — read `fault-policy` metadata for `ThresholdFaultPolicy`, propagate `humanGating` to `DesiredNode` |
+| `goal/yaml` | `GoalYamlParser` — two-pass extraction: `extract()` for document-level, `extractSection()` for achieve steps. `parseMetadata(AnnotationMap)` replaces `parseMetadata(JsonNode)`. Add `annotationArgsToMap()` utility. Add `PluginRegistry` constructor parameter. Return `GoalParseResult(GoalDefinition, AnnotationMap)` from `parse()`. Read `#@on-failure`, `#@approval-required`, `#@condition`, `#@cost`, `#@effect`, `#@benefit`, `#@precondition` |
+| `goal/core` | `GoalDefinition` — add `humanGating` field (10th component, default NONE). Remove `effect:`, `cost:`, `benefit:`, `fault-policy:` YAML key support |
+| `goal/runtime` | `GoalDiscovery` — gain `PluginRegistry` + `VariableResolver` constructor params. Use `GoalParseResult.annotations()` for `#@condition` evaluation |
+| `plugin/runtime` | `PluginParser` — per-section `extractSection()` for each step-containing section, pass per-section `AnnotationMap` to Walker 4-arg resolve |
+| `goal/adapter-ds` | `GoalGraphCompiler` — read `fault-policy` metadata for `ThresholdFaultPolicy`, read `goal.humanGating()` and propagate to `DesiredNode` via `GoalNodeSpec` |
 
 ### Engine
 
 | Module | Change |
 |---|---|
-| `goal-adapter` | `EngineGoalPlanner.toGoapAction()` — read `precondition` from metadata alongside existing `effect`/`cost`/`benefit` |
+| `goal-adapter` | `EngineGoalPlanner` — `hasGoapMetadata()` add `"precondition"` check. `toGoapAction()` — read `precondition` from metadata alongside existing `effect`/`cost`/`benefit` |
 
 ### YAML File Updates
 
