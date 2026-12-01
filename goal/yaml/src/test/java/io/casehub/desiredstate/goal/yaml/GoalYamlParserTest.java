@@ -2,7 +2,6 @@ package io.casehub.desiredstate.goal.yaml;
 
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
-
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -35,7 +34,7 @@ class GoalYamlParserTest {
                 priority: 10
                 """;
 
-        GoalDefinition goal = parser.parse(yaml);
+        GoalDefinition goal = parser.parse(yaml).goal();
 
         assertThat(goal.name()).isEqualTo("signal-cli-installed");
         assertThat(goal.description()).isEqualTo("signal-cli binary available on PATH");
@@ -64,7 +63,7 @@ class GoalYamlParserTest {
                       sub: receive
                 """;
 
-        GoalDefinition goal = parser.parse(yaml);
+        GoalDefinition goal = parser.parse(yaml).goal();
 
         assertThat(goal.requires()).hasSize(1);
         GoalRequirement.Capability cap = (GoalRequirement.Capability) goal.requires().getFirst();
@@ -75,18 +74,17 @@ class GoalYamlParserTest {
     @Test
     void parsesGoapMetadata() throws IOException {
         String yaml = """
-                goal: install-db
-                effect:
-                  install-db: true
-                  database-available: true
-                cost: 5.0
-                benefit: 0.2
-                achieve:
-                  - process:
-                      command: apt install postgresql
-                """;
+                      #@goal(install-db)
+                      #@effect(install-db=present, database-available=present)
+                      #@cost(5.0)
+                      #@benefit(0.2)
+                      goal: install-db
+                      achieve:
+                        - process:
+                            command: apt install postgresql
+                      """;
 
-        GoalDefinition goal = parser.parse(yaml);
+        GoalDefinition goal = parser.parse(yaml).goal();
 
         assertThat(goal.metadata()).containsKey("effect");
         assertThat(goal.metadata()).containsEntry("cost", 5.0);
@@ -108,7 +106,7 @@ class GoalYamlParserTest {
                       args: [install, -y, tool]
                 """;
 
-        GoalDefinition goal = parser.parse(yaml);
+        GoalDefinition goal = parser.parse(yaml).goal();
 
         assertThat(goal.achieve()).hasSize(2);
         assertThat(goal.achieve().get(0)).isInstanceOf(io.casehub.yaml.step.catalog.ResolvedStep.PluginStep.class);
@@ -135,7 +133,7 @@ class GoalYamlParserTest {
                 goal: minimal
                 """;
 
-        GoalDefinition goal = parser.parse(yaml);
+        GoalDefinition goal = parser.parse(yaml).goal();
 
         assertThat(goal.name()).isEqualTo("minimal");
         assertThat(goal.description()).isEmpty();

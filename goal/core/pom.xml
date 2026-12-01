@@ -13,9 +13,13 @@
     <artifactId>casehub-desiredstate-goal-core</artifactId>
     <name>CaseHub Desired State :: Goal :: Core</name>
     <description>Pure Java goal model types, GoalPlanner SPI, and GoalRegistry.
-        No CDI, no Spring, no desiredstate-api dependency.</description>
+        No CDI, no Spring.</description>
 
     <dependencies>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-desiredstate-api</artifactId>
+        </dependency>
         <dependency>
             <groupId>io.casehub</groupId>
             <artifactId>casehub-platform-yaml-plugin-api</artifactId>

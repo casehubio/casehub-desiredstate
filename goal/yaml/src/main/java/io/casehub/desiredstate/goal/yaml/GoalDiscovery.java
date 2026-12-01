@@ -40,7 +40,7 @@ public class GoalDiscovery {
         for (String path : resourcePaths) {
             try (InputStream is = classLoader.getResourceAsStream(path)) {
                 if (is == null) continue;
-                GoalDefinition goal = parser.parse(is);
+                GoalDefinition goal = parser.parse(is).goal();
                 validateNoDuplicate(goal.name(), path, sourcesByName);
                 goals.add(goal);
             } catch (IOException e) {
@@ -66,7 +66,7 @@ public class GoalDiscovery {
                     String path = GOAL_RESOURCE_PREFIX + f.getName();
                     try (InputStream is = classLoader.getResourceAsStream(path)) {
                         if (is == null) continue;
-                        GoalDefinition goal = parser.parse(is);
+                        GoalDefinition goal = parser.parse(is).goal();
                         validateNoDuplicate(goal.name(), path, sourcesByName);
                         goals.add(goal);
                     }
