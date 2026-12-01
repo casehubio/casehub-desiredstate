@@ -1,10 +1,12 @@
 package io.casehub.desiredstate.goal.yaml;
 
+import io.casehub.desiredstate.api.HumanGating;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -143,4 +145,167 @@ class GoalYamlParserTest {
         assertThat(goal.achieve()).isEmpty();
         assertThat(goal.metadata()).isEmpty();
     }
+
+    @Test
+    void parseCostAnnotation() throws IOException {
+        String yaml = """
+                      #@cost(5)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.goal().metadata().get("cost")).isEqualTo(5.0);
+    }
+
+    @Test
+    void parseEffectAnnotation() throws IOException {
+        String yaml = """
+                      #@effect(database=present)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        @SuppressWarnings("unchecked")
+        Map<String, Boolean> effect = (Map<String, Boolean>) result.goal().metadata().get("effect");
+        assertThat(effect).containsEntry("database", true);
+    }
+
+    @Test
+    void parseBenefitAnnotation() throws IOException {
+        String yaml = """
+                      #@benefit(3)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.goal().metadata().get("benefit")).isEqualTo(3.0);
+    }
+
+    @Test
+    void parsePreconditionAnnotation() throws IOException {
+        String yaml = """
+                      #@precondition(database=absent)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        @SuppressWarnings("unchecked")
+        Map<String, Boolean> precondition = (Map<String, Boolean>) result.goal().metadata().get("precondition");
+        assertThat(precondition).containsEntry("database", false);
+    }
+
+    @Test
+    void parseOnFailureAnnotation() throws IOException {
+        String yaml = """
+                      #@on-failure(retry)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.goal().metadata().get("fault-policy")).isEqualTo("retry");
+    }
+
+    @Test
+    void parseApprovalRequired() throws IOException {
+        String yaml = """
+                      #@approval-required
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.goal().humanGating()).isEqualTo(HumanGating.PROVISION_ONLY);
+    }
+
+    @Test
+    void noApprovalRequiredDefaultsToNone() throws IOException {
+        String yaml = """
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.goal().humanGating()).isEqualTo(HumanGating.NONE);
+    }
+
+    @Test
+    void parseResultExposesAnnotations() throws IOException {
+        String yaml = """
+                      #@cost(5)
+                      #@benefit(3)
+                      goal: test-goal
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        assertThat(result.annotations().forDocument("cost")).isPresent();
+        assertThat(result.annotations().forDocument("benefit")).isPresent();
+        assertThat(result.annotations().forDocument("nonexistent")).isEmpty();
+    }
+
+    @Test
+    void extractAchieveSectionReturnsStepText() {
+        String yaml = """
+                      goal: test
+                      achieve:
+                        - echo:
+                            message: hello
+                        - process:
+                            command: ls
+                      priority: 10
+                      """;
+        String section = GoalYamlParser.extractAchieveSection(yaml);
+        assertThat(section).contains("echo:");
+        assertThat(section).contains("process:");
+        assertThat(section).doesNotContain("priority:");
+    }
+
+    @Test
+    void extractAchieveSectionReturnsNullWhenNoAchieve() {
+        String yaml = """
+                      goal: test
+                      provides:
+                        - something
+                      """;
+        assertThat(GoalYamlParser.extractAchieveSection(yaml)).isNull();
+    }
+
+    @Test
+    void multipleAnnotationsCombined() throws IOException {
+        String yaml = """
+                      #@cost(10)
+                      #@benefit(5)
+                      #@effect(service=present, db=present)
+                      #@precondition(network=absent)
+                      #@on-failure(abort)
+                      #@approval-required
+                      goal: full-annotations
+                      achieve:
+                        - echo:
+                            message: deploy
+                      """;
+        GoalParseResult result = parser.parse(yaml);
+        GoalDefinition  goal   = result.goal();
+        assertThat(goal.metadata()).containsEntry("cost", 10.0);
+        assertThat(goal.metadata()).containsEntry("benefit", 5.0);
+        assertThat(goal.metadata()).containsEntry("fault-policy", "abort");
+        assertThat(goal.metadata()).containsKey("effect");
+        assertThat(goal.metadata()).containsKey("precondition");
+        assertThat(goal.humanGating()).isEqualTo(HumanGating.PROVISION_ONLY);
+    }
+
+
 }
