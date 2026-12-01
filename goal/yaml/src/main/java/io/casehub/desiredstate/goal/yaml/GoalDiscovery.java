@@ -24,7 +24,7 @@ public class GoalDiscovery {
             Enumeration<URL> resources = classLoader.getResources(GOAL_RESOURCE_PREFIX);
             while (resources.hasMoreElements()) {
                 URL dirUrl = resources.nextElement();
-                discoverFromUrl(dirUrl, goals, sourcesByName);
+                discoverFromUrl(classLoader, dirUrl, goals, sourcesByName);
             }
         } catch (IOException e) {
             throw new GoalDiscoveryException("Failed to scan classpath for goal definitions", e);
@@ -51,7 +51,8 @@ public class GoalDiscovery {
         return List.copyOf(goals);
     }
 
-    private void discoverFromUrl(URL dirUrl, List<GoalDefinition> goals,
+    private void discoverFromUrl(ClassLoader classLoader, URL dirUrl,
+                                  List<GoalDefinition> goals,
                                   Map<String, String> sourcesByName) {
         if (!"file".equals(dirUrl.getProtocol())) {
             return;
@@ -60,11 +61,10 @@ public class GoalDiscovery {
             java.io.File dir = new java.io.File(dirUrl.toURI());
             java.io.File[] files = dir.isDirectory() ? dir.listFiles() : null;
             if (files == null) return;
-            ClassLoader cl = Thread.currentThread().getContextClassLoader();
             for (java.io.File f : files) {
                 if (f.getName().endsWith(".yaml") || f.getName().endsWith(".yml")) {
                     String path = GOAL_RESOURCE_PREFIX + f.getName();
-                    try (InputStream is = cl.getResourceAsStream(path)) {
+                    try (InputStream is = classLoader.getResourceAsStream(path)) {
                         if (is == null) continue;
                         GoalDefinition goal = parser.parse(is);
                         validateNoDuplicate(goal.name(), path, sourcesByName);
