@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340">
+  <style>
+    text { font-family: -apple-system, 'Segoe UI', sans-serif; font-size: 12px; fill: #1a1a2e; }
+    .title { font-size: 14px; font-weight: 600; }
+    .label { font-size: 11px; fill: #555; }
+    .layer { font-size: 10px; fill: #888; font-style: italic; }
+    .box { rx: 6; ry: 6; stroke-width: 1.5; }
+    .platform { fill: #e8f4f8; stroke: #4a90a4; }
+    .desiredstate { fill: #f0f4e8; stroke: #7a9a4a; }
+    .event { fill: #faf0e6; stroke: #c4956a; }
+    .arrow { stroke: #666; stroke-width: 1.5; fill: none; marker-end: url(#arrowhead); }
+    .data { font-size: 10px; fill: #c4956a; font-weight: 500; }
+  </style>
+  <defs>
+    <marker id="arrowhead" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <polygon points="0 0, 8 3, 0 6" fill="#666"/>
+    </marker>
+  </defs>
+
+  <text x="360" y="24" text-anchor="middle" class="title">#@audit data flow — from YAML comment to CloudEvent</text>
+
+  <!-- Layer labels -->
+  <text x="16" y="80" class="layer">platform</text>
+  <text x="16" y="170" class="layer">desiredstate</text>
+  <text x="16" y="170" class="layer">plugin</text>
+  <text x="16" y="260" class="layer">desiredstate</text>
+  <text x="16" y="275" class="layer">runtime</text>
+
+  <!-- Platform layer -->
+  <rect x="80" y="50" width="140" height="45" class="box platform"/>
+  <text x="150" y="70" text-anchor="middle">AnnotationExtractor</text>
+  <text x="150" y="84" text-anchor="middle" class="label">extractSection()</text>
+
+  <rect x="260" y="50" width="130" height="45" class="box platform"/>
+  <text x="325" y="70" text-anchor="middle">Walker</text>
+  <text x="325" y="84" text-anchor="middle" class="label">resolve(steps, ann)</text>
+
+  <rect x="430" y="50" width="140" height="45" class="box platform"/>
+  <text x="500" y="70" text-anchor="middle">CatalogStepRunner</text>
+  <text x="500" y="84" text-anchor="middle" class="label">→ Result.metadata</text>
+
+  <!-- Desiredstate plugin layer -->
+  <rect x="80" y="140" width="145" height="45" class="box desiredstate"/>
+  <text x="152" y="160" text-anchor="middle">GoalYamlParser</text>
+  <text x="152" y="174" text-anchor="middle" class="label">GoalParseResult</text>
+
+  <rect x="265" y="140" width="165" height="45" class="box desiredstate"/>
+  <text x="347" y="160" text-anchor="middle">StructuralStepEvaluator</text>
+  <text x="347" y="174" text-anchor="middle" class="label">evaluate(block)</text>
+
+  <rect x="470" y="140" width="165" height="45" class="box desiredstate"/>
+  <text x="552" y="160" text-anchor="middle">YamlPluginProvisioner</text>
+  <text x="552" y="174" text-anchor="middle" class="label">ProvisionResult(meta)</text>
+
+  <!-- Runtime layer -->
+  <rect x="80" y="230" width="145" height="45" class="box desiredstate"/>
+  <text x="152" y="250" text-anchor="middle">NodeStepExecutor</text>
+  <text x="152" y="264" text-anchor="middle" class="label">Succeeded(meta)</text>
+
+  <rect x="265" y="230" width="165" height="45" class="box desiredstate"/>
+  <text x="347" y="250" text-anchor="middle">ReconciliationLoop</text>
+  <text x="347" y="264" text-anchor="middle" class="label">outcomeLabel()</text>
+
+  <rect x="470" y="230" width="165" height="45" class="box event"/>
+  <text x="552" y="250" text-anchor="middle">CloudEvent</text>
+  <text x="552" y="264" text-anchor="middle" class="label">nodeOutcomes</text>
+
+  <!-- Arrows -->
+  <path d="M 220 72 L 258 72" class="arrow"/>
+  <path d="M 390 72 L 428 72" class="arrow"/>
+
+  <path d="M 150 95 L 150 138" class="arrow"/>
+  <path d="M 500 95 L 500 115 L 347 115 L 347 138" class="arrow"/>
+  <path d="M 430 162 L 468 162" class="arrow"/>
+
+  <path d="M 552 185 L 552 210 L 152 210 L 152 228" class="arrow"/>
+  <path d="M 225 252 L 263 252" class="arrow"/>
+  <path d="M 430 252 L 468 252" class="arrow"/>
+
+  <!-- Data annotations -->
+  <text x="160" y="124" class="data">AnnotationMap</text>
+  <text x="445" y="112" class="data">Result.executionMetadata</text>
+  <text x="470" y="208" class="data">ProvisionResult.executionMetadata</text>
+
+  <!-- Origin -->
+  <text x="680" y="310" text-anchor="end" class="label">#@audit(name) in YAML</text>
+  <text x="680" y="324" text-anchor="end" class="label">→ "SUCCEEDED [audit:name]"</text>
+</svg>
