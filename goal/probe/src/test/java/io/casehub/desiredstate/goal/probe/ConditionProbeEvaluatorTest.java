@@ -13,6 +13,9 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.net.InetSocketAddress;
+import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
@@ -55,6 +58,21 @@ class ConditionProbeEvaluatorTest {
         registry.register(Definition.of("throws")
                 .description("Throws exception")
                 .execute((params, svc) -> { throw new RuntimeException("boom"); })
+                .build());
+
+        registry.register(Definition.of("port-check")
+                .description("Checks that a TCP port is listening")
+                .execute((params, svc) -> {
+                    int port = ((Number) params.get("port")).intValue();
+                    String host = params.containsKey("host") ? (String) params.get("host") : "localhost";
+                    int timeoutMs = params.containsKey("timeoutMs") ? ((Number) params.get("timeoutMs")).intValue() : 2000;
+                    try (Socket socket = new Socket()) {
+                        socket.connect(new InetSocketAddress(host, port), timeoutMs);
+                        return Result.of(Map.of("satisfied", true));
+                    } catch (Exception e) {
+                        return Result.failed("Port " + port + " on " + host + " is not listening");
+                    }
+                })
                 .build());
 
         evaluator = new ConditionProbeEvaluator(registry, services);
@@ -122,6 +140,28 @@ class ConditionProbeEvaluatorTest {
                 .build();
 
         assertThat(evaluator.isSatisfied(satisfied)).isTrue();
+        assertThat(evaluator.isSatisfied(unsatisfied)).isFalse();
+    }
+
+    @Test
+    void portCheckProbeWithRealListener() throws IOException {
+        int port;
+        try (ServerSocket server = new ServerSocket(0)) {
+            port = server.getLocalPort();
+
+            GoalDefinition satisfied = GoalDefinition.builder("port-open")
+                    .satisfiedWhen(List.of(ConditionProbe.of("port-check",
+                            Map.of("port", port, "host", "localhost"))))
+                    .build();
+
+            assertThat(evaluator.isSatisfied(satisfied)).isTrue();
+        }
+
+        GoalDefinition unsatisfied = GoalDefinition.builder("port-closed")
+                .satisfiedWhen(List.of(ConditionProbe.of("port-check",
+                        Map.of("port", port, "host", "localhost"))))
+                .build();
+
         assertThat(evaluator.isSatisfied(unsatisfied)).isFalse();
     }
 
