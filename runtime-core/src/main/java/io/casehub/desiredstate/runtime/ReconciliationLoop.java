@@ -1343,13 +1343,20 @@ public class ReconciliationLoop {
         }
 
         private static String outcomeLabel(StepOutcome outcome) {
-            return switch (outcome) {
+            String base = switch (outcome) {
                 case StepOutcome.Succeeded ignored -> "SUCCEEDED";
                 case StepOutcome.AlreadyConverged ignored -> "ALREADY_CONVERGED";
                 case StepOutcome.Failed ignored -> "FAILED";
                 case StepOutcome.Skipped ignored -> "SKIPPED";
                 case StepOutcome.Rejected ignored -> "REJECTED";
             };
+            if (outcome instanceof StepOutcome.Succeeded s && !s.executionMetadata().isEmpty()) {
+                Object audit = s.executionMetadata().get("casehub.step.audit");
+                if (audit != null) {
+                    return base + " [audit:" + audit + "]";
+                }
+            }
+            return base;
         }
 
     }

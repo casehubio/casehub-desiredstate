@@ -99,7 +99,7 @@ public class NodeStepExecutor {
             return switch (result) {
                 case ProvisionResult.Success s -> {
                     runPostProvisionHooks(node, tenancyId);
-                    yield new StepOutcome.Succeeded();
+                    yield new StepOutcome.Succeeded(s.executionMetadata());
                 }
                 case ProvisionResult.AlreadyConverged a -> {
                     runPostProvisionHooks(node, tenancyId);

@@ -1,7 +1,10 @@
 package io.casehub.desiredstate.api;
 
 public sealed interface StepOutcome {
-    record Succeeded() implements StepOutcome {}
+    record Succeeded(java.util.Map<String, Object> executionMetadata) implements StepOutcome {
+        public Succeeded() { this(java.util.Map.of()); }
+        public Succeeded { executionMetadata = executionMetadata != null ? java.util.Map.copyOf(executionMetadata) : java.util.Map.of(); }
+    }
 
     record AlreadyConverged() implements StepOutcome {}
 

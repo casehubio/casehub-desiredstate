@@ -63,8 +63,8 @@ public class YamlPluginProvisioner implements NodeProvisioner {
             PluginSpecValidator.validate(plugin.type(), specFields, plugin.specSchema());
             VariableResolver resolver = buildResolver(node, plugin);
             ResolvedStep     block    = new ResolvedStep.BlockStep(null, plugin.provisionSteps(), Map.of());
-            evaluator.evaluate(block, resolver, runner);
-            return new ProvisionResult.Success();
+            var              result   = evaluator.evaluate(block, resolver, runner);
+            return new ProvisionResult.Success(result.executionMetadata());
         } catch (RuntimeException e) {
             return new ProvisionResult.Failed(e.getMessage());
         }
