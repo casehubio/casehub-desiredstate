@@ -64,9 +64,10 @@ public class PluginRuntimeBeans {
     @DefaultBean
     @Singleton
     NodeProvisioner yamlPluginProvisioner(StepRunner runner,
+                                          PluginRegistry pluginRegistry,
                                           Instance<ConditionEvaluator> conditionEvaluators,
                                           Instance<CredentialResolver> credentialResolvers) {
-        Map<NodeType, PluginDescriptor> descriptors = discoverDescriptorMap();
+        Map<NodeType, PluginDescriptor> descriptors = discoverDescriptorMap(pluginRegistry);
         var condEval = conditionEvaluators.isResolvable()
                 ? conditionEvaluators.get()
                 : new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr.trim()));
@@ -82,9 +83,10 @@ public class PluginRuntimeBeans {
     @Singleton
     ActualStateAdapter yamlPluginActualStateAdapter(
             StepRunner runner,
+            PluginRegistry pluginRegistry,
             Instance<ConditionEvaluator> conditionEvaluators,
             Instance<CredentialResolver> credentialResolvers) {
-        Map<NodeType, PluginDescriptor> descriptors = discoverDescriptorMap();
+        Map<NodeType, PluginDescriptor> descriptors = discoverDescriptorMap(pluginRegistry);
         var condEval = conditionEvaluators.isResolvable()
                 ? conditionEvaluators.get()
                 : new ConditionEvaluator((expr, bindings) -> Boolean.parseBoolean(expr.trim()));
@@ -95,11 +97,11 @@ public class PluginRuntimeBeans {
         return new YamlPluginActualStateAdapter(descriptors, evaluator, runner, credResolver);
     }
 
-    private Map<NodeType, PluginDescriptor> discoverDescriptorMap() {
+    private Map<NodeType, PluginDescriptor> discoverDescriptorMap(PluginRegistry pluginRegistry) {
         Map<NodeType, PluginDescriptor> result = new LinkedHashMap<>();
         try {
             var discovery = new PluginDiscovery();
-            for (PluginModel model : discoverPluginModels()) {
+            for (PluginModel model : discoverPluginModels(pluginRegistry)) {
                 for (var bean : discovery.discover(List.of(model))) {
                     if (bean.instance() instanceof PluginDescriptor desc) {
                         result.put(NodeType.of(desc.type()), desc);
@@ -112,7 +114,7 @@ public class PluginRuntimeBeans {
         return result;
     }
 
-    private List<PluginModel> discoverPluginModels() throws IOException {
+    private List<PluginModel> discoverPluginModels(PluginRegistry pluginRegistry) throws IOException {
         List<PluginModel> models = new ArrayList<>();
         ClassLoader cl = Thread.currentThread().getContextClassLoader();
         Enumeration<URL> urls = cl.getResources(PLUGIN_PATH);
@@ -125,7 +127,7 @@ public class PluginRuntimeBeans {
                 if (files != null) {
                     for (java.io.File file : files) {
                         try (InputStream is = new java.io.FileInputStream(file)) {
-                            models.add(PluginParser.parse(is));
+                            models.add(PluginParser.parse(is, pluginRegistry));
                         }
                     }
                 }

@@ -5,8 +5,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.desiredstate.plugin.api.PluginFieldDef;
 import io.casehub.desiredstate.plugin.api.PluginSpecSchema;
 import io.casehub.yaml.jackson.YamlMappers;
+import io.casehub.yaml.plugin.api.PluginRegistry;
 import io.casehub.yaml.step.catalog.ResolvedStep;
+import io.casehub.yaml.step.catalog.Walker;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -28,6 +31,10 @@ public class PluginParser {
             Set.of("result", "when", "on-error", "max-retries", "backoff");
 
     public static PluginModel parse(InputStream yaml) throws IOException {
+        return parse(yaml, null);
+    }
+
+    public static PluginModel parse(InputStream yaml, PluginRegistry registry) throws IOException {
         JsonNode root = YAML_MAPPER.readTree(yaml);
 
         requireSection(root, "plugin");
@@ -40,8 +47,8 @@ public class PluginParser {
         return new PluginModel(
                 parseHeader(root.get("plugin")),
                 parseSpecSchema(root.get("spec")),
-                parseSteps(root.path("actual-state").path("steps")),
-                parseProvisioner(root.get("provisioner")),
+                parseSteps(root.path("actual-state").path("steps"), registry),
+                parseProvisioner(root.get("provisioner"), registry),
                 parseFaultPolicies(root.path("fault-policy")),
                 parseCbr(root.get("cbr")),
                 parseRas(root.get("ras"))
@@ -121,9 +128,14 @@ public class PluginParser {
         );
     }
 
-    static List<ResolvedStep> parseSteps(JsonNode stepsNode) {
-        if (stepsNode.isMissingNode() || !stepsNode.isArray()) {
+    static List<ResolvedStep> parseSteps(JsonNode stepsNode, PluginRegistry registry) {
+        if (stepsNode.isMissingNode() || !stepsNode.isArray() || stepsNode.isEmpty()) {
             return List.of();
+        }
+        if (registry != null) {
+            List<Map<String, Object>> rawSteps = YAML_MAPPER.convertValue(
+                    stepsNode, new TypeReference<>() {});
+            return Walker.resolve(rawSteps, registry);
         }
         List<ResolvedStep> steps = new ArrayList<>();
         for (JsonNode stepNode : stepsNode) {
@@ -187,12 +199,12 @@ public class PluginParser {
         }
     }
 
-    private static PluginProvisionerDef parseProvisioner(JsonNode node) {
+    private static PluginProvisionerDef parseProvisioner(JsonNode node, PluginRegistry registry) {
         return new PluginProvisionerDef(
-                parseSteps(node.path("provision").path("steps")),
-                parseSteps(node.path("deprovision").path("steps")),
-                parseSteps(node.path("suspend").path("steps")),
-                parseSteps(node.path("resume").path("steps"))
+                parseSteps(node.path("provision").path("steps"), registry),
+                parseSteps(node.path("deprovision").path("steps"), registry),
+                parseSteps(node.path("suspend").path("steps"), registry),
+                parseSteps(node.path("resume").path("steps"), registry)
         );
     }
 
