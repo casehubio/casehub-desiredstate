@@ -2,10 +2,13 @@ package io.casehub.desiredstate.goal.yaml;
 
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
-
+import io.casehub.yaml.core.resolver.VariableResolver;
+import io.casehub.yaml.core.resolver.VariableSource;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -61,4 +64,69 @@ class GoalDiscoveryTest {
 
         assertThat(goals).isEmpty();
     }
+
+
+    @Test
+    void conditionTrueRegistersGoal() {
+        VariableResolver resolver = new VariableResolver(
+                Map.of("config", (VariableSource) name -> "enabled".equals(name) ? "true" : null),
+                Set.of());
+        GoalDiscovery condDiscovery = new GoalDiscovery(null, resolver);
+        String yaml = """
+                      #@condition(${config.enabled})
+                      goal: optional-feature
+                      achieve:
+                        - echo:
+                            message: enabled
+                      """;
+        List<GoalDefinition> goals = condDiscovery.discover(List.of(yaml));
+        assertThat(goals).hasSize(1);
+        assertThat(goals.getFirst().name()).isEqualTo("optional-feature");
+    }
+
+    @Test
+    void conditionFalseSkipsGoal() {
+        VariableResolver resolver = new VariableResolver(
+                Map.of("config", (VariableSource) name -> "enabled".equals(name) ? "false" : null),
+                Set.of());
+        GoalDiscovery condDiscovery = new GoalDiscovery(null, resolver);
+        String yaml = """
+                      #@condition(${config.enabled})
+                      goal: optional-feature
+                      achieve:
+                        - echo:
+                            message: enabled
+                      """;
+        List<GoalDefinition> goals = condDiscovery.discover(List.of(yaml));
+        assertThat(goals).isEmpty();
+    }
+
+    @Test
+    void noConditionAnnotationAlwaysRegisters() {
+        VariableResolver resolver      = new VariableResolver(Map.of(), Set.of());
+        GoalDiscovery    condDiscovery = new GoalDiscovery(null, resolver);
+        String yaml = """
+                      goal: always-on
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        List<GoalDefinition> goals = condDiscovery.discover(List.of(yaml));
+        assertThat(goals).hasSize(1);
+    }
+
+    @Test
+    void conditionWithNoResolverAlwaysRegisters() {
+        GoalDiscovery noResolverDiscovery = new GoalDiscovery(null, null);
+        String yaml = """
+                      #@condition(${config.enabled})
+                      goal: fallback
+                      achieve:
+                        - echo:
+                            message: hello
+                      """;
+        List<GoalDefinition> goals = noResolverDiscovery.discover(List.of(yaml));
+        assertThat(goals).hasSize(1);
+    }
+
 }
