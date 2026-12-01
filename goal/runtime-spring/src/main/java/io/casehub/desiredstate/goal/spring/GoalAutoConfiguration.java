@@ -8,14 +8,19 @@ import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
 import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
+import io.casehub.yaml.core.playbook.PlaybookCapabilities;
+import io.casehub.yaml.core.playbook.PlaybookSchemaDescriptor;
+import io.casehub.yaml.core.playbook.PlaybookSchemaRegistry;
 import io.casehub.yaml.plugin.api.PluginRegistry;
 import io.casehub.yaml.plugin.api.ServiceRegistry;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 
 import java.util.List;
+import java.util.Set;
 
 @AutoConfiguration
 public class GoalAutoConfiguration {
@@ -40,15 +45,19 @@ public class GoalAutoConfiguration {
     }
 
     @Bean
-    public GoalRegistryPopulator goalRegistryPopulator(GoalRegistry registry) {
-        return new GoalRegistryPopulator(registry);
+    public GoalRegistryPopulator goalRegistryPopulator(GoalRegistry registry,
+                                                       ObjectProvider<PlaybookSchemaRegistry> schemaRegistry) {
+        return new GoalRegistryPopulator(registry, schemaRegistry);
     }
 
     static class GoalRegistryPopulator implements SmartInitializingSingleton {
         private final GoalRegistry registry;
+        private final ObjectProvider<PlaybookSchemaRegistry> schemaRegistry;
 
-        GoalRegistryPopulator(GoalRegistry registry) {
+        GoalRegistryPopulator(GoalRegistry registry,
+                              ObjectProvider<PlaybookSchemaRegistry> schemaRegistry) {
             this.registry = registry;
+            this.schemaRegistry = schemaRegistry;
         }
 
         @Override
@@ -59,6 +68,12 @@ public class GoalAutoConfiguration {
             for (GoalDefinition goal : goals) {
                 registry.register(goal);
             }
+
+            schemaRegistry.ifAvailable(r -> r.register(
+                    PlaybookSchemaDescriptor.builtIn("desired-state-goals",
+                            Set.of(PlaybookCapabilities.DESIRED_STATE,
+                                   PlaybookCapabilities.CONDITION_PROBES,
+                                   PlaybookCapabilities.STEPS))));
         }
     }
 }
