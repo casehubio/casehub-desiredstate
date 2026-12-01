@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 320" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <style>
+      .box { rx: 8; ry: 8; }
+      .label { font-size: 13px; fill: #1e293b; font-weight: 600; }
+      .sublabel { font-size: 11px; fill: #64748b; }
+      .phase { font-size: 10px; fill: #94a3b8; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+    </style>
+  </defs>
+
+  <!-- Phase labels -->
+  <text x="120" y="24" class="phase">Author</text>
+  <text x="330" y="24" class="phase">Compile (APT)</text>
+  <text x="560" y="24" class="phase">Runtime</text>
+
+  <!-- Phase dividers -->
+  <line x1="250" y1="10" x2="250" y2="310" stroke="#e2e8f0" stroke-dasharray="4,4"/>
+  <line x1="480" y1="10" x2="480" y2="310" stroke="#e2e8f0" stroke-dasharray="4,4"/>
+
+  <!-- @Plugin Record -->
+  <rect x="30" y="50" width="190" height="80" fill="#eff6ff" stroke="#3b82f6" stroke-width="1.5" class="box"/>
+  <text x="125" y="78" text-anchor="middle" class="label">@Plugin Record</text>
+  <text x="125" y="96" text-anchor="middle" class="sublabel">Java record + annotations</text>
+  <text x="125" y="112" text-anchor="middle" class="sublabel">@Execute, @Required, @Optional</text>
+
+  <!-- Arrow 1 -->
+  <line x1="220" y1="90" x2="268" y2="90" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- APT Processor -->
+  <rect x="270" y="40" width="190" height="100" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5" class="box"/>
+  <text x="365" y="68" text-anchor="middle" class="label">Plugin Processor</text>
+  <text x="365" y="88" text-anchor="middle" class="sublabel">Generates at compile time:</text>
+  <text x="365" y="106" text-anchor="middle" class="sublabel">• Action impl class</text>
+  <text x="365" y="122" text-anchor="middle" class="sublabel">• JSON Schema + manifest</text>
+
+  <!-- Arrow 2 -->
+  <line x1="460" y1="90" x2="498" y2="90" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- Registry -->
+  <rect x="500" y="50" width="180" height="80" fill="#ecfdf5" stroke="#10b981" stroke-width="1.5" class="box"/>
+  <text x="590" y="78" text-anchor="middle" class="label">PluginRegistry</text>
+  <text x="590" y="96" text-anchor="middle" class="sublabel">AptPluginSource scans</text>
+  <text x="590" y="112" text-anchor="middle" class="sublabel">META-INF/yaml-plugins/</text>
+
+  <!-- Arrow down from Registry -->
+  <line x1="590" y1="130" x2="590" y2="168" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- StepRunner -->
+  <rect x="500" y="170" width="180" height="60" fill="#faf5ff" stroke="#8b5cf6" stroke-width="1.5" class="box"/>
+  <text x="590" y="198" text-anchor="middle" class="label">CatalogStepRunner</text>
+  <text x="590" y="216" text-anchor="middle" class="sublabel">resolve → execute → Result</text>
+
+  <!-- Variable Sources -->
+  <rect x="30" y="180" width="190" height="80" fill="#fff1f2" stroke="#f43f5e" stroke-width="1.5" class="box"/>
+  <text x="125" y="208" text-anchor="middle" class="label">Variable Sources</text>
+  <text x="125" y="226" text-anchor="middle" class="sublabel">SpecVariableSource (${spec.*})</text>
+  <text x="125" y="244" text-anchor="middle" class="sublabel">AuthVariableSource (${auth.*})</text>
+
+  <!-- Arrow from Variables to StepRunner -->
+  <line x1="220" y1="220" x2="498" y2="200" stroke="#475569" marker-end="url(#arrow)"/>
+
+  <!-- Result -->
+  <rect x="500" y="260" width="180" height="40" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5" class="box"/>
+  <text x="590" y="286" text-anchor="middle" class="label">Result (Success | Failure)</text>
+
+  <!-- Arrow down from StepRunner to Result -->
+  <line x1="590" y1="230" x2="590" y2="258" stroke="#475569" marker-end="url(#arrow)"/>
+</svg>

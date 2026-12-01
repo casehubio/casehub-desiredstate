@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 480" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <style>
+      .box { rx: 6; ry: 6; }
+      .title { font-size: 14px; fill: #1e293b; font-weight: 700; }
+      .item { font-size: 11px; fill: #475569; }
+      .header { font-size: 11px; fill: #94a3b8; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; }
+      .connector { stroke: #cbd5e1; stroke-width: 1.5; fill: none; }
+    </style>
+  </defs>
+
+  <!-- Center: @Plugin -->
+  <rect x="300" y="195" width="200" height="50" fill="#1e293b" stroke="none" class="box"/>
+  <text x="400" y="225" text-anchor="middle" font-size="15" fill="#fff" font-weight="700">@Plugin Record</text>
+
+  <!-- Top row: Infrastructure -->
+  <text x="400" y="20" text-anchor="middle" class="header">Infrastructure &amp; Cloud</text>
+
+  <rect x="30" y="35" width="160" height="70" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="box"/>
+  <text x="110" y="55" text-anchor="middle" class="title">compare-state</text>
+  <text x="110" y="72" text-anchor="middle" class="item">VM running? Container healthy?</text>
+  <text x="110" y="86" text-anchor="middle" class="item">DNS resolving? Port open?</text>
+
+  <rect x="220" y="35" width="160" height="70" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="box"/>
+  <text x="300" y="55" text-anchor="middle" class="title">graphql-call</text>
+  <text x="300" y="72" text-anchor="middle" class="item">Query cloud API state</text>
+  <text x="300" y="86" text-anchor="middle" class="item">Verify deployment status</text>
+
+  <rect x="420" y="35" width="160" height="70" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="box"/>
+  <text x="500" y="55" text-anchor="middle" class="title">json-extract</text>
+  <text x="500" y="72" text-anchor="middle" class="item">Parse API responses</text>
+  <text x="500" y="86" text-anchor="middle" class="item">Extract config values</text>
+
+  <rect x="610" y="35" width="160" height="70" fill="#eff6ff" stroke="#3b82f6" stroke-width="1" class="box"/>
+  <text x="690" y="55" text-anchor="middle" class="title">approval-gate</text>
+  <text x="690" y="72" text-anchor="middle" class="item">Change approval required</text>
+  <text x="690" y="86" text-anchor="middle" class="item">Production deploy gate</text>
+
+  <!-- Connectors to center -->
+  <path d="M110,105 L110,150 Q110,170 130,180 L300,210" class="connector"/>
+  <path d="M300,105 L300,150 Q300,170 310,180 L300,210" class="connector"/>
+  <path d="M500,105 L500,150 Q500,170 490,180 L500,210" class="connector"/>
+  <path d="M690,105 L690,150 Q690,170 670,180 L500,210" class="connector"/>
+
+  <!-- Bottom left: IoT / Edge -->
+  <text x="150" y="280" text-anchor="middle" class="header">IoT &amp; Edge</text>
+
+  <rect x="20" y="295" width="130" height="55" fill="#ecfdf5" stroke="#10b981" stroke-width="1" class="box"/>
+  <text x="85" y="315" text-anchor="middle" class="title">health-check</text>
+  <text x="85" y="332" text-anchor="middle" class="item">Device heartbeat</text>
+
+  <rect x="170" y="295" width="130" height="55" fill="#ecfdf5" stroke="#10b981" stroke-width="1" class="box"/>
+  <text x="235" y="315" text-anchor="middle" class="title">command-check</text>
+  <text x="235" y="332" text-anchor="middle" class="item">Firmware version</text>
+
+  <path d="M85,295 L85,268 Q85,255 120,250 L300,235" class="connector"/>
+  <path d="M235,295 L235,268 Q235,255 260,250 L300,235" class="connector"/>
+
+  <!-- Bottom center: Data Pipeline -->
+  <text x="400" y="280" text-anchor="middle" class="header">Data &amp; Analytics</text>
+
+  <rect x="330" y="295" width="140" height="55" fill="#fef3c7" stroke="#f59e0b" stroke-width="1" class="box"/>
+  <text x="400" y="315" text-anchor="middle" class="title">schema-validate</text>
+  <text x="400" y="332" text-anchor="middle" class="item">Pipeline data quality</text>
+
+  <path d="M400,295 L400,250" class="connector"/>
+
+  <!-- Bottom right: Security / Compliance -->
+  <text x="650" y="280" text-anchor="middle" class="header">Security &amp; Compliance</text>
+
+  <rect x="510" y="295" width="130" height="55" fill="#fff1f2" stroke="#f43f5e" stroke-width="1" class="box"/>
+  <text x="575" y="315" text-anchor="middle" class="title">cert-check</text>
+  <text x="575" y="332" text-anchor="middle" class="item">TLS expiry monitor</text>
+
+  <rect x="660" y="295" width="130" height="55" fill="#fff1f2" stroke="#f43f5e" stroke-width="1" class="box"/>
+  <text x="725" y="315" text-anchor="middle" class="title">policy-audit</text>
+  <text x="725" y="332" text-anchor="middle" class="item">Compliance drift</text>
+
+  <path d="M575,295 L575,268 Q575,255 540,250 L500,235" class="connector"/>
+  <path d="M725,295 L725,268 Q725,255 680,250 L500,235" class="connector"/>
+
+  <!-- Bottom: What you write -->
+  <rect x="180" y="400" width="440" height="60" fill="#f8fafc" stroke="#94a3b8" stroke-width="1" stroke-dasharray="4,4" class="box"/>
+  <text x="400" y="425" text-anchor="middle" font-size="12" fill="#64748b">You write a Java record. APT generates the schema, the action class, the registry entry.</text>
+  <text x="400" y="445" text-anchor="middle" font-size="12" fill="#64748b">Every domain gets the same execution infrastructure. No custom parsers.</text>
+</svg>
