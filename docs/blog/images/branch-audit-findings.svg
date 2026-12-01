@@ -1,0 +1,72 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="system-ui, -apple-system, sans-serif">
+  <style>
+    text { font-size: 13px; fill: #1a1a2e; }
+    .title { font-size: 15px; font-weight: 600; }
+    .subtitle { font-size: 11px; fill: #666; }
+    .label { font-size: 11px; font-weight: 500; }
+    .count { font-size: 24px; font-weight: 700; }
+    .dim { font-size: 12px; font-weight: 600; fill: #fff; }
+  </style>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" class="title">Branch Audit — 4 Dimensions, 22 Commits, 91 Files</text>
+  <text x="360" y="48" text-anchor="middle" class="subtitle">goal/playbook unification epic (#247–#256)</text>
+
+  <!-- Dimension boxes -->
+  <!-- Conformance -->
+  <rect x="30" y="70" width="155" height="50" rx="6" fill="#2563eb"/>
+  <text x="108" y="100" text-anchor="middle" class="dim">CONFORMANCE</text>
+  <rect x="30" y="125" width="155" height="90" rx="4" fill="#f0f4ff" stroke="#2563eb" stroke-width="1"/>
+  <text x="108" y="148" text-anchor="middle" class="count" fill="#2563eb">4</text>
+  <text x="108" y="168" text-anchor="middle" class="label">warnings</text>
+  <text x="108" y="185" text-anchor="middle" class="subtitle">test regression, scope</text>
+  <text x="108" y="200" text-anchor="middle" class="subtitle">gaps, Spring parity</text>
+
+  <!-- Coherence -->
+  <rect x="205" y="70" width="155" height="50" rx="6" fill="#7c3aed"/>
+  <text x="283" y="100" text-anchor="middle" class="dim">COHERENCE</text>
+  <rect x="205" y="125" width="155" height="90" rx="4" fill="#f5f0ff" stroke="#7c3aed" stroke-width="1"/>
+  <text x="283" y="148" text-anchor="middle" class="count" fill="#7c3aed">3</text>
+  <text x="283" y="168" text-anchor="middle" class="label">warnings</text>
+  <text x="283" y="185" text-anchor="middle" class="subtitle">stale docs, duplicated</text>
+  <text x="283" y="200" text-anchor="middle" class="subtitle">scanning, stub methods</text>
+
+  <!-- Structure -->
+  <rect x="380" y="70" width="155" height="50" rx="6" fill="#059669"/>
+  <text x="458" y="100" text-anchor="middle" class="dim">STRUCTURE</text>
+  <rect x="380" y="125" width="155" height="90" rx="4" fill="#f0fdf4" stroke="#059669" stroke-width="1"/>
+  <text x="458" y="148" text-anchor="middle" class="count" fill="#059669">0</text>
+  <text x="458" y="168" text-anchor="middle" class="label">warnings</text>
+  <text x="458" y="185" text-anchor="middle" class="subtitle">module decomposition</text>
+  <text x="458" y="200" text-anchor="middle" class="subtitle">clean ✓</text>
+
+  <!-- Robustness -->
+  <rect x="555" y="70" width="155" height="50" rx="6" fill="#059669"/>
+  <text x="633" y="100" text-anchor="middle" class="dim">ROBUSTNESS</text>
+  <rect x="555" y="125" width="155" height="90" rx="4" fill="#f0fdf4" stroke="#059669" stroke-width="1"/>
+  <text x="633" y="148" text-anchor="middle" class="count" fill="#059669">0</text>
+  <text x="633" y="168" text-anchor="middle" class="label">warnings</text>
+  <text x="633" y="185" text-anchor="middle" class="subtitle">null safety, thread</text>
+  <text x="633" y="200" text-anchor="middle" class="subtitle">safety, error paths ✓</text>
+
+  <!-- The pattern: consolidation leaving its own duplication -->
+  <rect x="30" y="240" width="680" height="140" rx="6" fill="#fff7ed" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="50" y="265" class="title" fill="#b45309">Key Pattern: Consolidation That Doesn't Consolidate</text>
+
+  <!-- Before -->
+  <rect x="50" y="280" width="300" height="85" rx="4" fill="#fef2f2" stroke="#ef4444" stroke-width="1"/>
+  <text x="60" y="300" class="label" fill="#dc2626">What #255 eliminated:</text>
+  <text x="60" y="318" class="subtitle">buildResolver() duplicated in provisioner</text>
+  <text x="60" y="333" class="subtitle">and adapter → extracted to shared sources</text>
+  <text x="60" y="353" class="subtitle">Manual primitive registration → @Plugin APT</text>
+
+  <!-- After -->
+  <rect x="390" y="280" width="300" height="85" rx="4" fill="#fef2f2" stroke="#ef4444" stroke-width="1"/>
+  <text x="400" y="300" class="label" fill="#dc2626">What #255 left behind:</text>
+  <text x="400" y="318" class="subtitle">discoverGoalResourcePaths() duplicated in</text>
+  <text x="400" y="333" class="subtitle">CDI and Spring → same pattern, same fix</text>
+  <text x="400" y="353" class="subtitle">22 behavioral tests deleted, 4 added</text>
+
+  <!-- Arrow between -->
+  <text x="360" y="325" text-anchor="middle" font-size="20">→</text>
+</svg>

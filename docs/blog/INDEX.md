@@ -6,3 +6,4 @@
 | [2026-11-06-mdp02-four-kinds-of-wrong.md](2026-11-06-mdp02-four-kinds-of-wrong.md) | 2026-11-06 | Drift policy intelligence — four conditions, graceful dissolution, and the autonomy gradient |
 | [2026-11-30-mdp01-four-repos-one-goal-model.md](2026-11-30-mdp01-four-repos-one-goal-model.md) | 2026-11-30 | Goal model crosses four repo boundaries — engine CDI displacement, Signal setup goals, ops infrastructure with forEach |
 | [2026-12-01-mdp01-stop-maintaining-your-own-step-parser.md](2026-12-01-mdp01-stop-maintaining-your-own-step-parser.md) | 2026-12-01 | Consolidating plugin YAML with platform Walker, @Plugin APT records, and DomainVariableSource — 870 lines deleted |
+| [2026-12-01-mdp02-the-audit-that-caught-the-consolidation.md](2026-12-01-mdp02-the-audit-that-caught-the-consolidation.md) | 2026-12-01 | Branch audit catches consolidation branch leaving its own duplication patterns behind |
