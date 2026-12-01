@@ -36,6 +36,12 @@ public class GoalPreFlightAdapter {
             tcf.trySteps().forEach(s -> collectPluginSteps(goalName, s, steps));
             tcf.catchSteps().forEach(s -> collectPluginSteps(goalName, s, steps));
             tcf.finallySteps().forEach(s -> collectPluginSteps(goalName, s, steps));
+        } else if (step instanceof ResolvedStep.MatchStep ms) {
+            ms.cases().forEach(c -> c.steps().forEach(s -> collectPluginSteps(goalName, s, steps)));
+        } else if (step instanceof ResolvedStep.SelectStep ss) {
+            ss.branches().forEach(b -> b.steps().forEach(s -> collectPluginSteps(goalName, s, steps)));
+        } else if (step instanceof ResolvedStep.RaceStep rs) {
+            rs.branches().forEach(s -> collectPluginSteps(goalName, s, steps));
         }
     }
 }

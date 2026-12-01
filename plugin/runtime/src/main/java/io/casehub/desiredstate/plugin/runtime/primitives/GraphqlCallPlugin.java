@@ -23,6 +23,8 @@ public record GraphqlCallPlugin(
         @Optional Map<String, String> headers,
         @Optional Number timeout) {
 
+    private static final HttpClient HTTP_CLIENT = HttpClient.newHttpClient();
+
     @Execute
     public Result run(ObjectMapper mapper) {
         try {
@@ -43,13 +45,15 @@ public record GraphqlCallPlugin(
                 builder.timeout(Duration.ofSeconds(timeout.longValue()));
             }
 
-            var client = HttpClient.newHttpClient();
-            var response = client.send(builder.build(),
+            var response = HTTP_CLIENT.send(builder.build(),
                     HttpResponse.BodyHandlers.ofString());
 
             return Result.of(Map.of(
                     "status", response.statusCode(),
                     "body", response.body()));
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return Result.failed("GraphQL call interrupted");
         } catch (Exception e) {
             return Result.failed("GraphQL call failed: " + e.getMessage());
         }
