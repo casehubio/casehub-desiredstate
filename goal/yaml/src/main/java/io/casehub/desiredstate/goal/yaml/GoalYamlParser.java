@@ -3,11 +3,14 @@ package io.casehub.desiredstate.goal.yaml;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
-import io.casehub.desiredstate.goal.AchieveAction;
 import io.casehub.desiredstate.goal.ConditionProbe;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
+import io.casehub.yaml.plugin.api.PluginRegistry;
+import io.casehub.yaml.step.catalog.ResolvedStep;
+import io.casehub.yaml.step.catalog.Walker;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -21,6 +24,16 @@ import java.util.Set;
 public class GoalYamlParser {
 
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+
+    private final PluginRegistry pluginRegistry;
+
+    public GoalYamlParser() {
+        this(null);
+    }
+
+    public GoalYamlParser(PluginRegistry pluginRegistry) {
+        this.pluginRegistry = pluginRegistry;
+    }
 
     public GoalDefinition parse(String yamlContent) throws IOException {
         JsonNode root = YAML.readTree(yamlContent);
@@ -52,7 +65,7 @@ public class GoalYamlParser {
         Set<String> provides = parseProvides(root);
         List<GoalRequirement> requires = parseRequires(root);
         List<ConditionProbe> satisfiedWhen = parseSatisfiedWhen(root);
-        List<AchieveAction> achieve = parseAchieve(root);
+        List<ResolvedStep> achieve = parseAchieve(root);
         Map<String, Object> metadata = parseMetadata(root);
 
         return new GoalDefinition(name, description, provides, requires,
@@ -111,19 +124,27 @@ public class GoalYamlParser {
         return result;
     }
 
-    private List<AchieveAction> parseAchieve(JsonNode root) {
+    private List<ResolvedStep> parseAchieve(JsonNode root) {
         if (!root.has("achieve")) return List.of();
         JsonNode node = root.get("achieve");
-        List<AchieveAction> result = new ArrayList<>();
+        if (!node.isArray() || node.isEmpty()) return List.of();
+        if (pluginRegistry != null) {
+            List<Map<String, Object>> rawSteps = YAML.convertValue(
+                    node, new TypeReference<>() {});
+            return Walker.resolve(rawSteps, pluginRegistry);
+        }
+        List<ResolvedStep> result = new ArrayList<>();
         if (node.isArray()) {
             node.forEach(item -> {
                 if (item.isObject()) {
-                    String condition = item.has("when") ? item.get("when").asText() : null;
+                    String when = item.has("when") ? item.get("when").asText() : null;
+                    Map<String, Object> decorators = when != null ? Map.of("when", when) : Map.of();
                     item.fields().forEachRemaining(e -> {
                         if (!"when".equals(e.getKey())) {
                             String stepType = e.getKey();
                             Map<String, Object> params = nodeToMap(e.getValue());
-                            result.add(new AchieveAction(stepType, params, condition));
+                            result.add(new ResolvedStep.PluginStep(
+                                    stepType, stepType, Map.copyOf(params), decorators));
                         }
                     });
                 }

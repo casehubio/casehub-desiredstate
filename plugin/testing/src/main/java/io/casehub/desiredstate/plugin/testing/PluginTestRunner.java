@@ -111,8 +111,12 @@ public class PluginTestRunner {
 
     private StepRunner createRunner() {
         var registry = new CompositePluginRegistry();
-        new AptPluginSource(new com.fasterxml.jackson.databind.ObjectMapper()).populate(registry);
-        return new CatalogStepRunner(registry, new MapServiceRegistry());
+        var mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+        new AptPluginSource(mapper).populate(registry);
+        var services = new MapServiceRegistry();
+        services.register(ConditionEvaluator.class, conditionEvaluator);
+        services.register(com.fasterxml.jackson.databind.ObjectMapper.class, mapper);
+        return new CatalogStepRunner(registry, services);
     }
 
     private static String resolveInfraVarsInString(String template,

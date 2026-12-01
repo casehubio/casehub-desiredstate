@@ -20,6 +20,10 @@
             <groupId>io.casehub</groupId>
             <artifactId>casehub-platform-yaml-plugin-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-platform-yaml-step-runtime</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>org.junit.jupiter</groupId>

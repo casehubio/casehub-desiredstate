@@ -1,11 +1,9 @@
 package io.casehub.desiredstate.goal.playbook;
 
-import io.casehub.desiredstate.goal.AchieveAction;
 import io.casehub.desiredstate.goal.GoalDefinition;
-import io.casehub.desiredstate.goal.GoalRequirement;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
-
+import io.casehub.yaml.step.catalog.ResolvedStep;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -23,11 +21,11 @@ class GoalPreFlightAdapterTest {
         ResolvedGoalGraph graph = new ResolvedGoalGraph(
                 List.of(
                         new ResolvedGoal(GoalDefinition.builder("install")
-                                .achieve(List.of(AchieveAction.of("process",
+                                .achieve(List.of(step("process",
                                         Map.of("command", "brew install tool"))))
                                 .build(), false),
                         new ResolvedGoal(GoalDefinition.builder("configure")
-                                .achieve(List.of(AchieveAction.of("file-write",
+                                .achieve(List.of(step("file-write",
                                         Map.of("path", "/etc/config"))))
                                 .build(), false)),
                 Map.of("configure", Set.of("install")));
@@ -45,10 +43,10 @@ class GoalPreFlightAdapterTest {
         ResolvedGoalGraph graph = new ResolvedGoalGraph(
                 List.of(
                         new ResolvedGoal(GoalDefinition.builder("already-done")
-                                .achieve(List.of(AchieveAction.of("noop")))
+                                .achieve(List.of(step("noop", Map.of())))
                                 .build(), true),
                         new ResolvedGoal(GoalDefinition.builder("needs-work")
-                                .achieve(List.of(AchieveAction.of("process",
+                                .achieve(List.of(step("process",
                                         Map.of("command", "do-work"))))
                                 .build(), false)),
                 Map.of());
@@ -60,13 +58,13 @@ class GoalPreFlightAdapterTest {
     }
 
     @Test
-    void preservesConditionalAchieveActions() {
+    void preservesWhenDecoratorAsCondition() {
         ResolvedGoalGraph graph = new ResolvedGoalGraph(
                 List.of(new ResolvedGoal(GoalDefinition.builder("install")
                         .achieve(List.of(
-                                AchieveAction.conditional("${platform.os} == 'macos'",
+                                conditionalStep("${platform.os} == 'macos'",
                                         "process", Map.of("command", "brew install")),
-                                AchieveAction.conditional("${platform.os} == 'linux'",
+                                conditionalStep("${platform.os} == 'linux'",
                                         "process", Map.of("command", "apt install"))))
                         .build(), false)),
                 Map.of());
@@ -82,12 +80,20 @@ class GoalPreFlightAdapterTest {
     void emptySequenceWhenAllSatisfied() {
         ResolvedGoalGraph graph = new ResolvedGoalGraph(
                 List.of(new ResolvedGoal(GoalDefinition.builder("done")
-                        .achieve(List.of(AchieveAction.of("noop")))
+                        .achieve(List.of(step("noop", Map.of())))
                         .build(), true)),
                 Map.of());
 
         PreFlightSequence seq = adapter.adapt(graph);
 
         assertThat(seq.isEmpty()).isTrue();
+    }
+
+    private static ResolvedStep step(String name, Map<String, Object> params) {
+        return new ResolvedStep.PluginStep(name, name, Map.copyOf(params), Map.of());
+    }
+
+    private static ResolvedStep conditionalStep(String condition, String name, Map<String, Object> params) {
+        return new ResolvedStep.PluginStep(name, name, Map.copyOf(params), Map.of("when", condition));
     }
 }

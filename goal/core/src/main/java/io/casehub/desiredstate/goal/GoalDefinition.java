@@ -1,5 +1,7 @@
 package io.casehub.desiredstate.goal;
 
+import io.casehub.yaml.step.catalog.ResolvedStep;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -11,14 +13,14 @@ public record GoalDefinition(
         Set<String> provides,
         List<GoalRequirement> requires,
         List<ConditionProbe> satisfiedWhen,
-        List<AchieveAction> achieve,
+        List<ResolvedStep> achieve,
         Map<String, Object> metadata,
         int priority,
         String forEach) {
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
-                          List<AchieveAction> achieve, Map<String, Object> metadata, int priority) {
+                          List<ResolvedStep> achieve, Map<String, Object> metadata, int priority) {
         this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null);
     }
 
@@ -51,7 +53,7 @@ public record GoalDefinition(
         private Set<String> provides = Set.of();
         private List<GoalRequirement> requires = List.of();
         private List<ConditionProbe> satisfiedWhen = List.of();
-        private List<AchieveAction> achieve = List.of();
+        private List<ResolvedStep> achieve = List.of();
         private Map<String, Object> metadata = Map.of();
         private int priority;
         private String forEach;
@@ -64,7 +66,7 @@ public record GoalDefinition(
         public Builder provides(Set<String> provides) { this.provides = provides; return this; }
         public Builder requires(List<GoalRequirement> requires) { this.requires = requires; return this; }
         public Builder satisfiedWhen(List<ConditionProbe> satisfiedWhen) { this.satisfiedWhen = satisfiedWhen; return this; }
-        public Builder achieve(List<AchieveAction> achieve) { this.achieve = achieve; return this; }
+        public Builder achieve(List<ResolvedStep> achieve) { this.achieve = achieve; return this; }
         public Builder metadata(Map<String, Object> metadata) { this.metadata = metadata; return this; }
         public Builder priority(int priority) { this.priority = priority; return this; }
         public Builder forEach(String forEach) { this.forEach = forEach; return this; }

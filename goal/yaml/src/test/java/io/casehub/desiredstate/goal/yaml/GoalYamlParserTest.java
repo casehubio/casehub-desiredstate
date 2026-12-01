@@ -47,7 +47,7 @@ class GoalYamlParserTest {
         assertThat(goal.satisfiedWhen()).hasSize(1);
         assertThat(goal.satisfiedWhen().getFirst().stepType()).isEqualTo("command-check");
         assertThat(goal.achieve()).hasSize(1);
-        assertThat(goal.achieve().getFirst().stepType()).isEqualTo("process");
+        assertThat(((io.casehub.yaml.step.catalog.ResolvedStep.PluginStep) goal.achieve().getFirst()).name()).isEqualTo("process");
         assertThat(goal.priority()).isEqualTo(10);
     }
 
@@ -111,8 +111,11 @@ class GoalYamlParserTest {
         GoalDefinition goal = parser.parse(yaml);
 
         assertThat(goal.achieve()).hasSize(2);
-        assertThat(goal.achieve().get(0).condition()).isEqualTo("${platform.os} == 'macos'");
-        assertThat(goal.achieve().get(1).condition()).isEqualTo("${platform.os} == 'linux'");
+        assertThat(goal.achieve().get(0)).isInstanceOf(io.casehub.yaml.step.catalog.ResolvedStep.PluginStep.class);
+        var step0 = (io.casehub.yaml.step.catalog.ResolvedStep.PluginStep) goal.achieve().get(0);
+        var step1 = (io.casehub.yaml.step.catalog.ResolvedStep.PluginStep) goal.achieve().get(1);
+        assertThat(step0.decorators().get("when")).isEqualTo("${platform.os} == 'macos'");
+        assertThat(step1.decorators().get("when")).isEqualTo("${platform.os} == 'linux'");
     }
 
     @Test

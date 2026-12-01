@@ -25,14 +25,12 @@ actual-state:
 provisioner:
   provision:
     steps:
-      - assert:
-          condition: "${spec.name} != null"
-          message: "Name is required"
+      - approval-gate:
+          reason: "Provision ${spec.name}"
   deprovision:
     steps:
-      - assert:
-          condition: "${spec.name} != null"
-          message: "Name is required for deprovision"
+      - approval-gate:
+          reason: "Deprovision ${spec.name}"
 
 cbr:
   features:
