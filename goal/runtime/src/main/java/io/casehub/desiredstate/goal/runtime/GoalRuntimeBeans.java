@@ -54,9 +54,8 @@ public class GoalRuntimeBeans {
     void onStartup(@Observes io.quarkus.runtime.StartupEvent event,
                    GoalRegistry registry) {
         GoalDiscovery discovery = new GoalDiscovery();
-        List<GoalDefinition> goals = discovery.discoverFromResources(
-                Thread.currentThread().getContextClassLoader(),
-                discoverGoalResourcePaths());
+        List<GoalDefinition> goals = discovery.discover(
+                Thread.currentThread().getContextClassLoader());
         for (GoalDefinition goal : goals) {
             registry.register(goal);
         }
@@ -67,31 +66,6 @@ public class GoalRuntimeBeans {
                                                      Set.of(PlaybookCapabilities.DESIRED_STATE,
                                                             PlaybookCapabilities.CONDITION_PROBES,
                                                             PlaybookCapabilities.STEPS)));
-        }
-    }
-
-    private List<String> discoverGoalResourcePaths() {
-        try {
-            var urls = Thread.currentThread().getContextClassLoader()
-                             .getResources("META-INF/desiredstate/goals");
-            List<String> paths = new java.util.ArrayList<>();
-            while (urls.hasMoreElements()) {
-                var url = urls.nextElement();
-                if ("file".equals(url.getProtocol())) {
-                    java.io.File dir = new java.io.File(url.toURI());
-                    java.io.File[] files = dir.isDirectory() ? dir.listFiles() : null;
-                    if (files != null) {
-                        for (java.io.File f : files) {
-                            if (f.getName().endsWith(".yaml") || f.getName().endsWith(".yml")) {
-                                paths.add("META-INF/desiredstate/goals/" + f.getName());
-                            }
-                        }
-                    }
-                }
-            }
-            return paths;
-        } catch (Exception e) {
-            return List.of();
         }
     }
 }

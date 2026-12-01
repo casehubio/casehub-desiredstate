@@ -53,9 +53,28 @@ public class GoalDiscovery {
 
     private void discoverFromUrl(URL dirUrl, List<GoalDefinition> goals,
                                   Map<String, String> sourcesByName) {
-        // URL-based directory scanning is protocol-dependent (file:// vs jar://)
-        // The Quarkus deployment and Spring auto-config use their own classpath scanning
-        // This method is a hook for framework-specific scanners to call discoverFromResources
+        if (!"file".equals(dirUrl.getProtocol())) {
+            return;
+        }
+        try {
+            java.io.File dir = new java.io.File(dirUrl.toURI());
+            java.io.File[] files = dir.isDirectory() ? dir.listFiles() : null;
+            if (files == null) return;
+            ClassLoader cl = Thread.currentThread().getContextClassLoader();
+            for (java.io.File f : files) {
+                if (f.getName().endsWith(".yaml") || f.getName().endsWith(".yml")) {
+                    String path = GOAL_RESOURCE_PREFIX + f.getName();
+                    try (InputStream is = cl.getResourceAsStream(path)) {
+                        if (is == null) continue;
+                        GoalDefinition goal = parser.parse(is);
+                        validateNoDuplicate(goal.name(), path, sourcesByName);
+                        goals.add(goal);
+                    }
+                }
+            }
+        } catch (java.net.URISyntaxException | IOException e) {
+            throw new GoalDiscoveryException("Failed to scan goal directory: " + dirUrl, e);
+        }
     }
 
     private void validateNoDuplicate(String goalName, String source, Map<String, String> sourcesByName) {

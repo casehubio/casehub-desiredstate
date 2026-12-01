@@ -11,7 +11,6 @@ import io.casehub.desiredstate.api.ResumeContext;
 import io.casehub.desiredstate.api.ResumeResult;
 import io.casehub.desiredstate.api.SuspendContext;
 import io.casehub.desiredstate.api.SuspendResult;
-import io.casehub.desiredstate.plugin.api.YamlNodeSpec;
 import io.casehub.platform.api.credentials.CredentialResolver;
 import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.step.catalog.ResolvedStep;
@@ -144,25 +143,10 @@ public class YamlPluginProvisioner implements NodeProvisioner {
 
 
     private VariableResolver buildResolver(DesiredNode node, PluginDescriptor plugin) {
-        Map<String, Object>              specFields = extractSpecFields(node);
-        Map<String, Map<String, String>> authMap    = new java.util.HashMap<>();
-        for (Map.Entry<String, String> entry : plugin.authCredentialRefs().entrySet()) {
-            authMap.put(entry.getKey(), credentialResolver.resolve(entry.getValue()));
-        }
-
-        var sources = new java.util.ArrayList<io.casehub.yaml.plugin.api.DomainVariableSource>();
-        sources.add(new SpecVariableSource(specFields));
-        if (!authMap.isEmpty()) {
-            sources.add(new AuthVariableSource(authMap));
-        }
-        return new VariableResolver(Map.of(), Set.of()).withDomainSources(sources);
+        return PluginResolverFactory.buildResolver(node, plugin, credentialResolver);
     }
 
-    @SuppressWarnings("unchecked")
     private Map<String, Object> extractSpecFields(DesiredNode node) {
-        if (node.spec() instanceof YamlNodeSpec yamlSpec) {
-            return yamlSpec.fields();
-        }
-        return Map.of();
+        return PluginResolverFactory.extractSpecFields(node);
     }
 }

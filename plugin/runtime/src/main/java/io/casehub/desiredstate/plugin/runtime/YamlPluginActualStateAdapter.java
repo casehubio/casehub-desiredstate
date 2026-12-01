@@ -7,7 +7,6 @@ import io.casehub.desiredstate.api.DesiredStateGraph;
 import io.casehub.desiredstate.api.NodeId;
 import io.casehub.desiredstate.api.NodeStatus;
 import io.casehub.desiredstate.api.NodeType;
-import io.casehub.desiredstate.plugin.api.YamlNodeSpec;
 import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.step.eval.StepRunner;
 import io.casehub.yaml.step.eval.StructuralStepEvaluator;
@@ -58,24 +57,6 @@ public class YamlPluginActualStateAdapter implements ActualStateAdapter {
     }
 
     private VariableResolver buildResolver(DesiredNode node, PluginDescriptor plugin) {
-        Map<String, Object>              specFields = extractSpecFields(node);
-        Map<String, Map<String, String>> authMap    = new HashMap<>();
-        for (Map.Entry<String, String> entry : plugin.authCredentialRefs().entrySet()) {
-            authMap.put(entry.getKey(), credentialResolver.resolve(entry.getValue()));
-        }
-
-        var sources = new java.util.ArrayList<io.casehub.yaml.plugin.api.DomainVariableSource>();
-        sources.add(new SpecVariableSource(specFields));
-        if (!authMap.isEmpty()) {
-            sources.add(new AuthVariableSource(authMap));
-        }
-        return new VariableResolver(Map.of(), Set.of()).withDomainSources(sources);
-    }
-
-    private Map<String, Object> extractSpecFields(DesiredNode node) {
-        if (node.spec() instanceof YamlNodeSpec yamlSpec) {
-            return yamlSpec.fields();
-        }
-        return Map.of();
+        return PluginResolverFactory.buildResolver(node, plugin, credentialResolver);
     }
 }
