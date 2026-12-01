@@ -31,6 +31,7 @@ import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 
 import static io.casehub.desiredstate.testing.TestTimeouts.AWAIT;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -160,5 +161,40 @@ class GoalReconciliationIntegrationTest {
                 .containsExactly(
                         NodeId.of("configure-schema"),
                         NodeId.of("start-application"));
+    }
+
+    @Test
+    void driftPolicyExemptsNodeFromReconciliation() {
+        List<GoalDefinition> goals = discovery.discoverFromResources(
+                getClass().getClassLoader(),
+                List.of("META-INF/desiredstate/goals/install-database.yaml",
+                        "META-INF/desiredstate/goals/configure-schema.yaml",
+                        "META-INF/desiredstate/goals/start-application.yaml"));
+
+        var registry = new InMemoryGoalRegistry();
+        goals.forEach(registry::register);
+
+        ResolvedGoalGraph resolved = goalPlanner.plan("start-application", registry, goal -> false);
+        CompilationResult result = compiler.compile(resolved, graphFactory);
+        DesiredStateGraph graph = ((CompilationResult.SingleGraph) result).graph();
+
+        actualAdapter.setStatuses(Map.of(
+                NodeId.of("install-database"), NodeStatus.PRESENT,
+                NodeId.of("configure-schema"), NodeStatus.PRESENT,
+                NodeId.of("start-application"), NodeStatus.DRIFTED));
+
+        var exemption = new io.casehub.desiredstate.api.ExemptionSpec(
+                new io.casehub.desiredstate.api.RevertCondition.Never(),
+                Map.of("reason", "maintenance window"));
+        driftPolicy.setDecision(NodeId.of("start-application"),
+                io.casehub.desiredstate.api.DriftDecision.exempt(exemption));
+
+        loop.start("test-tenant", graph);
+
+        await().atMost(AWAIT).pollDelay(200, TimeUnit.MILLISECONDS)
+                .untilAsserted(() -> assertThat(executor.executedPlans).isEmpty());
+
+        assertThat(exemptionStore.get("test-tenant", NodeId.of("start-application")))
+                .isPresent();
     }
 }
