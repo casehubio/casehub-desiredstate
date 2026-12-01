@@ -1,0 +1,10 @@
+goal: start-application
+description: "Application server running with configured database"
+requires:
+  - configure-schema
+satisfied-when:
+  - health-check:
+      url: http://localhost:8080/health
+achieve:
+  - process:
+      command: start-app

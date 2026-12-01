@@ -1,0 +1,11 @@
+goal: install-database
+description: "Database engine installed and accepting connections"
+provides:
+  - "service:database"
+satisfied-when:
+  - health-check:
+      url: http://localhost:5432
+achieve:
+  - process:
+      command: install-db
+priority: 10

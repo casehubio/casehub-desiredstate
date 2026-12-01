@@ -1,0 +1,10 @@
+goal: configure-schema
+description: "Database schema migrations applied"
+requires:
+  - install-database
+satisfied-when:
+  - command-check:
+      command: check-migrations
+achieve:
+  - process:
+      command: apply-migrations
