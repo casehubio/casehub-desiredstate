@@ -1,17 +1,20 @@
 package io.casehub.desiredstate.plugin.model;
 
+import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.desiredstate.plugin.api.PluginFieldDef;
 import io.casehub.desiredstate.plugin.api.PluginSpecSchema;
+import io.casehub.yaml.core.annotation.AnnotationExtractor;
+import io.casehub.yaml.core.annotation.AnnotationMap;
 import io.casehub.yaml.jackson.YamlMappers;
 import io.casehub.yaml.plugin.api.PluginRegistry;
 import io.casehub.yaml.step.catalog.ResolvedStep;
 import io.casehub.yaml.step.catalog.Walker;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
@@ -35,7 +38,12 @@ public class PluginParser {
     }
 
     public static PluginModel parse(InputStream yaml, PluginRegistry registry) throws IOException {
-        JsonNode root = YAML_MAPPER.readTree(yaml);
+        String rawYaml = new String(yaml.readAllBytes(), StandardCharsets.UTF_8);
+        return parse(rawYaml, registry);
+    }
+
+    public static PluginModel parse(String rawYaml, PluginRegistry registry) throws IOException {
+        JsonNode root = YAML_MAPPER.readTree(rawYaml);
 
         requireSection(root, "plugin");
         requireSection(root, "spec");
@@ -44,16 +52,24 @@ public class PluginParser {
         requireSection(root, "cbr");
         requireSection(root, "ras");
 
+        AnnotationMap actualStateAnnotations = extractSectionAnnotations(rawYaml, "actual-state", "steps");
+        AnnotationMap provisionAnnotations   = extractNestedSectionAnnotations(rawYaml, "provisioner", "provision", "steps");
+        AnnotationMap deprovisionAnnotations = extractNestedSectionAnnotations(rawYaml, "provisioner", "deprovision", "steps");
+        AnnotationMap suspendAnnotations     = extractNestedSectionAnnotations(rawYaml, "provisioner", "suspend", "steps");
+        AnnotationMap resumeAnnotations      = extractNestedSectionAnnotations(rawYaml, "provisioner", "resume", "steps");
+
         return new PluginModel(
                 parseHeader(root.get("plugin")),
                 parseSpecSchema(root.get("spec")),
-                parseSteps(root.path("actual-state").path("steps"), registry),
-                parseProvisioner(root.get("provisioner"), registry),
+                parseSteps(root.path("actual-state").path("steps"), registry, actualStateAnnotations),
+                parseProvisioner(root.get("provisioner"), registry,
+                                 provisionAnnotations, deprovisionAnnotations, suspendAnnotations, resumeAnnotations),
                 parseFaultPolicies(root.path("fault-policy")),
                 parseCbr(root.get("cbr")),
                 parseRas(root.get("ras"))
         );
     }
+
 
     private static PluginHeader parseHeader(JsonNode node) {
         String type = requireText(node, "type", "plugin.type");
@@ -129,13 +145,17 @@ public class PluginParser {
     }
 
     static List<ResolvedStep> parseSteps(JsonNode stepsNode, PluginRegistry registry) {
+        return parseSteps(stepsNode, registry, AnnotationMap.empty());
+    }
+
+    static List<ResolvedStep> parseSteps(JsonNode stepsNode, PluginRegistry registry, AnnotationMap annotations) {
         if (stepsNode.isMissingNode() || !stepsNode.isArray() || stepsNode.isEmpty()) {
             return List.of();
         }
         if (registry != null) {
             List<Map<String, Object>> rawSteps = YAML_MAPPER.convertValue(
                     stepsNode, new TypeReference<>() {});
-            return Walker.resolve(rawSteps, registry);
+            return Walker.resolve(rawSteps, registry, annotations);
         }
         List<ResolvedStep> steps = new ArrayList<>();
         for (JsonNode stepNode : stepsNode) {
@@ -176,6 +196,7 @@ public class PluginParser {
         return List.copyOf(steps);
     }
 
+
     private static void buildLegacyDecorators(JsonNode paramsNode, Map<String, Object> decorators) {
         String resultName = textOrNull(paramsNode, "result");
         if (resultName != null) {
@@ -199,12 +220,14 @@ public class PluginParser {
         }
     }
 
-    private static PluginProvisionerDef parseProvisioner(JsonNode node, PluginRegistry registry) {
+    private static PluginProvisionerDef parseProvisioner(JsonNode node, PluginRegistry registry,
+                                                         AnnotationMap provisionAnnotations, AnnotationMap deprovisionAnnotations,
+                                                         AnnotationMap suspendAnnotations, AnnotationMap resumeAnnotations) {
         return new PluginProvisionerDef(
-                parseSteps(node.path("provision").path("steps"), registry),
-                parseSteps(node.path("deprovision").path("steps"), registry),
-                parseSteps(node.path("suspend").path("steps"), registry),
-                parseSteps(node.path("resume").path("steps"), registry)
+                parseSteps(node.path("provision").path("steps"), registry, provisionAnnotations),
+                parseSteps(node.path("deprovision").path("steps"), registry, deprovisionAnnotations),
+                parseSteps(node.path("suspend").path("steps"), registry, suspendAnnotations),
+                parseSteps(node.path("resume").path("steps"), registry, resumeAnnotations)
         );
     }
 
@@ -368,5 +391,66 @@ public class PluginParser {
             return null;
         }
         return (Map<String, Object>) toJavaValue(node);
+    }
+
+    static AnnotationMap extractSectionAnnotations(String rawYaml, String sectionKey, String subsectionKey) {
+        String sectionText = extractSectionText(rawYaml, sectionKey, subsectionKey);
+        return sectionText != null ? AnnotationExtractor.extractSection(sectionText) : AnnotationMap.empty();
+    }
+
+    static AnnotationMap extractNestedSectionAnnotations(String rawYaml, String outerKey, String innerKey, String subsectionKey) {
+        String outerText = extractSectionText(rawYaml, outerKey, null);
+        if (outerText == null) {return AnnotationMap.empty();}
+        String innerText = extractSectionText(outerText, innerKey, subsectionKey);
+        return innerText != null ? AnnotationExtractor.extractSection(innerText) : AnnotationMap.empty();
+    }
+
+    static String extractSectionText(String rawYaml, String sectionKey, String subsectionKey) {
+        String[] lines            = rawYaml.split("\n");
+        String   targetKey        = subsectionKey != null ? subsectionKey : sectionKey;
+        int      searchForSection = subsectionKey != null ? 0 : -1;
+        int      sectionIndent    = -1;
+        int      contentStart     = -1;
+        int      contentIndent    = -1;
+
+        for (int i = 0; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isBlank()) {continue;}
+            String trimmed = line.stripLeading();
+            int    indent  = line.length() - trimmed.length();
+
+            if (searchForSection == 0) {
+                if (trimmed.startsWith(sectionKey + ":")) {
+                    searchForSection = 1;
+                    sectionIndent    = indent;
+                }
+                continue;
+            }
+
+            if (searchForSection == 1 && indent <= sectionIndent && !trimmed.startsWith("#")) {
+                return null;
+            }
+
+            if (trimmed.startsWith(targetKey + ":")) {
+                contentStart  = i + 1;
+                contentIndent = indent;
+                break;
+            }
+        }
+
+        if (contentStart < 0) {return null;}
+
+        StringBuilder sb = new StringBuilder();
+        for (int i = contentStart; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
+                sb.append(line).append('\n');
+                continue;
+            }
+            int indent = line.length() - line.stripLeading().length();
+            if (indent <= contentIndent) {break;}
+            sb.append(line).append('\n');
+        }
+        return sb.isEmpty() ? null : sb.toString();
     }
 }

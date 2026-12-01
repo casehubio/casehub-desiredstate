@@ -99,4 +99,152 @@ class PluginParserWalkerTest {
         assertThat(model.actualStateSteps()).hasSize(1);
         assertThat(model.actualStateSteps().get(0)).isInstanceOf(ResolvedStep.PluginStep.class);
     }
+
+
+    @Test
+    void provisionStepAnnotationExtracted() throws Exception {
+        String yaml = """
+                      plugin:
+                        type: test-ann
+                        version: 1
+                      spec:
+                        fields:
+                          target:
+                            type: string
+                      actual-state:
+                        steps:
+                          - compare-state:
+                              present-when: "${spec.target} == active"
+                      provisioner:
+                        provision:
+                          steps:
+                            #@timeout(30s)
+                            - approval-gate:
+                                reason: "provision"
+                        deprovision:
+                          steps:
+                            - approval-gate:
+                                reason: "deprovision"
+                      cbr:
+                        features: []
+                        outcome-signals: {}
+                      ras:
+                        situations: []
+                      """;
+        var model          = PluginParser.parse(yaml, registry);
+        var provisionSteps = model.provisioner().provisionSteps();
+        assertThat(provisionSteps).hasSize(1);
+        assertThat(provisionSteps.getFirst().decorators()).containsEntry("timeout", "30s");
+    }
+
+    @Test
+    void deprovisionStepAnnotationExtracted() throws Exception {
+        String yaml = """
+                      plugin:
+                        type: test-ann2
+                        version: 1
+                      spec:
+                        fields:
+                          target:
+                            type: string
+                      actual-state:
+                        steps:
+                          - compare-state:
+                              present-when: "${spec.target} == active"
+                      provisioner:
+                        provision:
+                          steps:
+                            - approval-gate:
+                                reason: "provision"
+                        deprovision:
+                          steps:
+                            #@timeout(60s)
+                            - approval-gate:
+                                reason: "deprovision"
+                      cbr:
+                        features: []
+                        outcome-signals: {}
+                      ras:
+                        situations: []
+                      """;
+        var model            = PluginParser.parse(yaml, registry);
+        var deprovisionSteps = model.provisioner().deprovisionSteps();
+        assertThat(deprovisionSteps).hasSize(1);
+        assertThat(deprovisionSteps.getFirst().decorators()).containsEntry("timeout", "60s");
+    }
+
+    @Test
+    void actualStateStepAnnotationExtracted() throws Exception {
+        String yaml = """
+                      plugin:
+                        type: test-ann3
+                        version: 1
+                      spec:
+                        fields:
+                          target:
+                            type: string
+                      actual-state:
+                        steps:
+                          #@timeout(10s)
+                          - compare-state:
+                              present-when: "${spec.target} == active"
+                      provisioner:
+                        provision:
+                          steps:
+                            - approval-gate:
+                                reason: "provision"
+                        deprovision:
+                          steps:
+                            - approval-gate:
+                                reason: "deprovision"
+                      cbr:
+                        features: []
+                        outcome-signals: {}
+                      ras:
+                        situations: []
+                      """;
+        var model            = PluginParser.parse(yaml, registry);
+        var actualStateSteps = model.actualStateSteps();
+        assertThat(actualStateSteps).hasSize(1);
+        assertThat(actualStateSteps.getFirst().decorators()).containsEntry("timeout", "10s");
+    }
+
+    @Test
+    void multiSectionAnnotationsIndependent() throws Exception {
+        String yaml = """
+                      plugin:
+                        type: test-ann4
+                        version: 1
+                      spec:
+                        fields:
+                          target:
+                            type: string
+                      actual-state:
+                        steps:
+                          #@timeout(5s)
+                          - compare-state:
+                              present-when: "${spec.target} == active"
+                      provisioner:
+                        provision:
+                          steps:
+                            #@timeout(30s)
+                            - approval-gate:
+                                reason: "provision"
+                        deprovision:
+                          steps:
+                            #@timeout(60s)
+                            - approval-gate:
+                                reason: "deprovision"
+                      cbr:
+                        features: []
+                        outcome-signals: {}
+                      ras:
+                        situations: []
+                      """;
+        var model = PluginParser.parse(yaml, registry);
+        assertThat(model.actualStateSteps().getFirst().decorators()).containsEntry("timeout", "5s");
+        assertThat(model.provisioner().provisionSteps().getFirst().decorators()).containsEntry("timeout", "30s");
+        assertThat(model.provisioner().deprovisionSteps().getFirst().decorators()).containsEntry("timeout", "60s");
+    }
+
 }
