@@ -150,12 +150,12 @@ public class YamlPluginProvisioner implements NodeProvisioner {
             authMap.put(entry.getKey(), credentialResolver.resolve(entry.getValue()));
         }
 
-        VariableResolver resolver = new VariableResolver(Map.of(), Set.of());
-        resolver = resolver.withObjectScope("spec", specFields::get);
+        var sources = new java.util.ArrayList<io.casehub.yaml.plugin.api.DomainVariableSource>();
+        sources.add(new SpecVariableSource(specFields));
         if (!authMap.isEmpty()) {
-            resolver = resolver.withObjectScope("auth", name -> authMap.get(name));
+            sources.add(new AuthVariableSource(authMap));
         }
-        return resolver;
+        return new VariableResolver(Map.of(), Set.of()).withDomainSources(sources);
     }
 
     @SuppressWarnings("unchecked")
