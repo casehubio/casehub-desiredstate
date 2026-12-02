@@ -211,11 +211,6 @@
             </dependency>
             <dependency>
                 <groupId>io.casehub</groupId>
-                <artifactId>casehub-desiredstate-goal-engine</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-            <dependency>
-                <groupId>io.casehub</groupId>
                 <artifactId>casehub-desiredstate-goal-runtime</artifactId>
                 <version>${project.version}</version>
             </dependency>

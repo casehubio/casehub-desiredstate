@@ -22,7 +22,6 @@
         <module>annotations</module>
         <module>adapter-ds</module>
         <module>adapter-playbook</module>
-        <module>adapter-engine</module>
         <module>runtime</module>
         <module>runtime-spring</module>
         <module>probe</module>
