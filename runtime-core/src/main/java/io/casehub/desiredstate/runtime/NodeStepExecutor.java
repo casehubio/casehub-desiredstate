@@ -170,7 +170,7 @@ public class NodeStepExecutor {
             DeprovisionResult result = router.deprovision(node, context);
 
             return switch (result) {
-                case DeprovisionResult.Success ignored -> {
+                case DeprovisionResult.Success s -> {
                     if (node.hooks() != null) {
                         for (LifecycleStep step : node.hooks().deprovisionPost()) {
                             StepOutcome hookResult = lifecycleStepExecutor.execute(step, tenancyId);
@@ -179,7 +179,7 @@ public class NodeStepExecutor {
                             }
                         }
                     }
-                    yield new StepOutcome.Succeeded();
+                    yield new StepOutcome.Succeeded(s.executionMetadata());
                 }
                 case DeprovisionResult.Failed f -> {
                     span.setStatus(StatusCode.ERROR, f.reason());
@@ -233,7 +233,7 @@ public class NodeStepExecutor {
             SuspendResult result = router.suspend(node, context);
 
             return switch (result) {
-                case SuspendResult.Success ignored -> {
+                case SuspendResult.Success s -> {
                     if (node.hooks() != null) {
                         for (LifecycleStep step : node.hooks().suspendPost()) {
                             StepOutcome hookResult = lifecycleStepExecutor.execute(step, tenancyId);
@@ -242,7 +242,7 @@ public class NodeStepExecutor {
                             }
                         }
                     }
-                    yield new StepOutcome.Succeeded();
+                    yield new StepOutcome.Succeeded(s.executionMetadata());
                 }
                 case SuspendResult.Failed f -> {
                     span.setStatus(StatusCode.ERROR, f.reason());
@@ -296,7 +296,7 @@ public class NodeStepExecutor {
             ResumeResult result = router.resume(node, context);
 
             return switch (result) {
-                case ResumeResult.Success ignored -> {
+                case ResumeResult.Success s -> {
                     if (node.hooks() != null) {
                         for (LifecycleStep step : node.hooks().resumePost()) {
                             StepOutcome hookResult = lifecycleStepExecutor.execute(step, tenancyId);
@@ -305,7 +305,7 @@ public class NodeStepExecutor {
                             }
                         }
                     }
-                    yield new StepOutcome.Succeeded();
+                    yield new StepOutcome.Succeeded(s.executionMetadata());
                 }
                 case ResumeResult.Failed f -> {
                     span.setStatus(StatusCode.ERROR, f.reason());

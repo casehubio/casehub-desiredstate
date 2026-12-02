@@ -82,8 +82,8 @@ public class YamlPluginProvisioner implements NodeProvisioner {
             PluginSpecValidator.validate(plugin.type(), specFields, plugin.specSchema());
             VariableResolver resolver = buildResolver(node, plugin);
             ResolvedStep     block    = new ResolvedStep.BlockStep(null, plugin.deprovisionSteps(), Map.of());
-            evaluator.evaluate(block, resolver, runner);
-            return new DeprovisionResult.Success();
+            var              result   = evaluator.evaluate(block, resolver, runner);
+            return new DeprovisionResult.Success(result.executionMetadata());
         } catch (RuntimeException e) {
             return new DeprovisionResult.Failed(e.getMessage());
         }
@@ -105,8 +105,8 @@ public class YamlPluginProvisioner implements NodeProvisioner {
             PluginSpecValidator.validate(plugin.type(), specFields, plugin.specSchema());
             VariableResolver resolver = buildResolver(node, plugin);
             ResolvedStep     block    = new ResolvedStep.BlockStep(null, plugin.suspendSteps(), Map.of());
-            evaluator.evaluate(block, resolver, runner);
-            return new SuspendResult.Success();
+            var              result   = evaluator.evaluate(block, resolver, runner);
+            return new SuspendResult.Success(result.executionMetadata());
         } catch (RuntimeException e) {
             return new SuspendResult.Failed(e.getMessage());
         }
@@ -128,8 +128,8 @@ public class YamlPluginProvisioner implements NodeProvisioner {
             PluginSpecValidator.validate(plugin.type(), specFields, plugin.specSchema());
             VariableResolver resolver = buildResolver(node, plugin);
             ResolvedStep     block    = new ResolvedStep.BlockStep(null, plugin.resumeSteps(), Map.of());
-            evaluator.evaluate(block, resolver, runner);
-            return new ResumeResult.Success();
+            var              result   = evaluator.evaluate(block, resolver, runner);
+            return new ResumeResult.Success(result.executionMetadata());
         } catch (RuntimeException e) {
             return new ResumeResult.Failed(e.getMessage());
         }
