@@ -8,6 +8,7 @@ import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
 import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
+import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.core.playbook.PlaybookCapabilities;
 import io.casehub.yaml.core.playbook.PlaybookSchemaDescriptor;
 import io.casehub.yaml.core.playbook.PlaybookSchemaRegistry;
@@ -52,8 +53,12 @@ public class GoalRuntimeBeans {
     }
 
     void onStartup(@Observes io.quarkus.runtime.StartupEvent event,
-                   GoalRegistry registry) {
-        GoalDiscovery discovery = new GoalDiscovery();
+                   GoalRegistry registry,
+                   PluginRegistry pluginRegistry,
+                   Instance<VariableResolver> variableResolverInstance) {
+        VariableResolver variableResolver = variableResolverInstance.isResolvable()
+                                            ? variableResolverInstance.get() : null;
+        GoalDiscovery discovery = new GoalDiscovery(pluginRegistry, variableResolver);
         List<GoalDefinition> goals = discovery.discover(
                 Thread.currentThread().getContextClassLoader());
         for (GoalDefinition goal : goals) {

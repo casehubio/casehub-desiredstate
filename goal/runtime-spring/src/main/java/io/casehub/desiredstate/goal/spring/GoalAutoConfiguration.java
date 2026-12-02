@@ -8,6 +8,7 @@ import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
 import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
+import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.core.playbook.PlaybookCapabilities;
 import io.casehub.yaml.core.playbook.PlaybookSchemaDescriptor;
 import io.casehub.yaml.core.playbook.PlaybookSchemaRegistry;
@@ -46,23 +47,32 @@ public class GoalAutoConfiguration {
 
     @Bean
     public GoalRegistryPopulator goalRegistryPopulator(GoalRegistry registry,
+                                                       PluginRegistry pluginRegistry,
+                                                       ObjectProvider<VariableResolver> variableResolver,
                                                        ObjectProvider<PlaybookSchemaRegistry> schemaRegistry) {
-        return new GoalRegistryPopulator(registry, schemaRegistry);
+        return new GoalRegistryPopulator(registry, pluginRegistry, variableResolver, schemaRegistry);
     }
 
     static class GoalRegistryPopulator implements SmartInitializingSingleton {
-        private final GoalRegistry registry;
+        private final GoalRegistry                           registry;
+        private final PluginRegistry                         pluginRegistry;
+        private final ObjectProvider<VariableResolver>       variableResolver;
         private final ObjectProvider<PlaybookSchemaRegistry> schemaRegistry;
 
         GoalRegistryPopulator(GoalRegistry registry,
+                              PluginRegistry pluginRegistry,
+                              ObjectProvider<VariableResolver> variableResolver,
                               ObjectProvider<PlaybookSchemaRegistry> schemaRegistry) {
-            this.registry = registry;
-            this.schemaRegistry = schemaRegistry;
+            this.registry         = registry;
+            this.pluginRegistry   = pluginRegistry;
+            this.variableResolver = variableResolver;
+            this.schemaRegistry   = schemaRegistry;
         }
 
         @Override
         public void afterSingletonsInstantiated() {
-            GoalDiscovery discovery = new GoalDiscovery();
+            GoalDiscovery discovery = new GoalDiscovery(pluginRegistry,
+                                                        variableResolver.getIfAvailable());
             List<GoalDefinition> goals = discovery.discover(
                     Thread.currentThread().getContextClassLoader());
             for (GoalDefinition goal : goals) {
@@ -71,9 +81,9 @@ public class GoalAutoConfiguration {
 
             schemaRegistry.ifAvailable(r -> r.register(
                     PlaybookSchemaDescriptor.builtIn("desired-state-goals",
-                            Set.of(PlaybookCapabilities.DESIRED_STATE,
-                                   PlaybookCapabilities.CONDITION_PROBES,
-                                   PlaybookCapabilities.STEPS))));
+                                                     Set.of(PlaybookCapabilities.DESIRED_STATE,
+                                                            PlaybookCapabilities.CONDITION_PROBES,
+                                                            PlaybookCapabilities.STEPS))));
         }
     }
 }

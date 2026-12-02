@@ -1,0 +1,3 @@
+goal: always-on
+provides:
+  - test-capability

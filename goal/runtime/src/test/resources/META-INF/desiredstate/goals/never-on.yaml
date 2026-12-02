@@ -1,0 +1,4 @@
+#@condition(false)
+goal: never-on
+provides:
+  - disabled-capability
