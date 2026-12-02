@@ -108,7 +108,9 @@ public class GoalYamlParser {
     private String resolveGoalName(JsonNode root, AnnotationMap annotations) {
         return annotations.forDocument("goal")
                           .map(a -> a.stringArg(0))
-                          .orElseGet(() -> requireField(root, "goal"));
+                          .orElseThrow(() -> new IllegalArgumentException(
+                                  "Missing #@goal(name) annotation. Goal files must use '#@goal(name)' annotation, "
+                                  + "not 'goal:' YAML key. See docs/specs/goal-playbook-unification for the required format."));
     }
 
     private String resolveDescription(JsonNode root, AnnotationMap annotations) {

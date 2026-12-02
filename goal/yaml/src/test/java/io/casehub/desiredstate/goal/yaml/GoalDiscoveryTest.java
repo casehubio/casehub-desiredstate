@@ -74,7 +74,7 @@ class GoalDiscoveryTest {
         GoalDiscovery condDiscovery = new GoalDiscovery(null, resolver);
         String yaml = """
                       #@condition(${config.enabled})
-                      goal: optional-feature
+                      #@goal(optional-feature)
                       achieve:
                         - echo:
                             message: enabled
@@ -92,7 +92,7 @@ class GoalDiscoveryTest {
         GoalDiscovery condDiscovery = new GoalDiscovery(null, resolver);
         String yaml = """
                       #@condition(${config.enabled})
-                      goal: optional-feature
+                      #@goal(optional-feature)
                       achieve:
                         - echo:
                             message: enabled
@@ -106,7 +106,7 @@ class GoalDiscoveryTest {
         VariableResolver resolver      = new VariableResolver(Map.of(), Set.of());
         GoalDiscovery    condDiscovery = new GoalDiscovery(null, resolver);
         String yaml = """
-                      goal: always-on
+                      #@goal(always-on)
                       achieve:
                         - echo:
                             message: hello
@@ -120,7 +120,7 @@ class GoalDiscoveryTest {
         GoalDiscovery noResolverDiscovery = new GoalDiscovery(null, null);
         String yaml = """
                       #@condition(${config.enabled})
-                      goal: fallback
+                      #@goal(fallback)
                       achieve:
                         - echo:
                             message: hello

@@ -135,13 +135,31 @@ class GoalYamlParserTest {
                       playbook: "1.0"
                       schema: goal
                       ---
-                      description: "Missing goal name"
+                      description: "Missing goal annotation"
                       """;
 
         assertThatThrownBy(() -> parser.parse(yaml))
                 .isInstanceOf(IllegalArgumentException.class)
-                .hasMessageContaining("goal");
+                .hasMessageContaining("#@goal");
     }
+
+    @Test
+    void rejectsOldFormatWithoutAnnotation() {
+        String yaml = """
+                      goal: signal-cli-installed
+                      description: "old bespoke format"
+                      provides:
+                        - "command:signal-cli"
+                      satisfied-when:
+                        - command-check:
+                            command: signal-cli --version
+                      """;
+
+        assertThatThrownBy(() -> parser.parse(yaml))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("#@goal");
+    }
+
 
     @Test
     void minimalGoalDefinition() throws IOException {
