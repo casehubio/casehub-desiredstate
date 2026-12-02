@@ -300,5 +300,5 @@ Protocols live in `casehub/garden`. Do not write protocol files in this repo.
 ## Workspace
 
 **Project repo:** `proj/`
-**Workspace:** `wksp/`
+**Workspace state:** `.notes/` (notes store)
 **Workspace type:** public
