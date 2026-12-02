@@ -1,14 +1,26 @@
-goal: signal-cli-installed
-description: "signal-cli binary available on PATH"
-provides:
-  - "command:signal-cli"
+playbook: "1.0"
+schema: goal
+---
+#@goal(signal-cli-installed)
+#@description("signal-cli binary available on PATH")
+#@provides(command:signal-cli)
+#@priority(10)
+
 satisfied-when:
   - command-check:
       command: signal-cli --version
+
 achieve:
-  - process:
+  - when: ${platform.os} == 'macos'
+    process:
       command: brew
       args:
         - install
         - signal-cli
-priority: 10
+  - when: ${platform.os} == 'linux'
+    process:
+      command: apt
+      args:
+        - install
+        - -y
+        - signal-cli

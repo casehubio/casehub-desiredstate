@@ -1,11 +1,15 @@
-goal: install-database
-description: "Database engine installed and accepting connections"
-provides:
-  - "service:database"
+playbook: "1.0"
+schema: goal
+---
+#@goal(install-database)
+#@description("Database engine installed and accepting connections")
+#@provides(service:database)
+#@priority(10)
+
 satisfied-when:
   - health-check:
       url: http://localhost:5432
+
 achieve:
   - process:
       command: install-db
-priority: 10

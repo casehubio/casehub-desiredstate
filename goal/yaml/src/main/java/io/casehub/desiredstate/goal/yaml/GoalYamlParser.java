@@ -21,14 +21,16 @@ import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 public class GoalYamlParser {
 
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory());
+    private static final Pattern      DOC_SEPARATOR = Pattern.compile("(?m)^---\\s*$");
+
 
     private final PluginRegistry pluginRegistry;
 
@@ -41,9 +43,10 @@ public class GoalYamlParser {
     }
 
     public GoalParseResult parse(String yamlContent) throws IOException {
-        JsonNode      root                = YAML.readTree(yamlContent);
-        AnnotationMap documentAnnotations = AnnotationExtractor.extract(yamlContent);
-        return parseNode(root, yamlContent, documentAnnotations);
+        String        content             = stripFrontMatter(yamlContent);
+        JsonNode      root                = YAML.readTree(content);
+        AnnotationMap documentAnnotations = AnnotationExtractor.extract(content);
+        return parseNode(root, content, documentAnnotations);
     }
 
     public GoalParseResult parse(InputStream input) throws IOException {
@@ -53,25 +56,39 @@ public class GoalYamlParser {
     }
 
     public List<GoalDefinition> parseAll(String yamlContent) throws IOException {
-        List<GoalDefinition> goals = new ArrayList<>();
-        Iterator<JsonNode> docs = YAML.readTree(yamlContent).isArray()
-                                  ? YAML.readTree(yamlContent).elements()
-                                  : List.of(YAML.readTree(yamlContent)).iterator();
-        while (docs.hasNext()) {
-            JsonNode node = docs.next();
-            goals.add(parseNode(node, yamlContent, AnnotationExtractor.extract(yamlContent)).goal());
+        String               stripped  = stripFrontMatter(yamlContent);
+        String[]             documents = DOC_SEPARATOR.split(stripped);
+        List<GoalDefinition> goals     = new ArrayList<>();
+        for (String doc : documents) {
+            String trimmed = doc.trim();
+            if (trimmed.isEmpty()) {continue;}
+            JsonNode node = YAML.readTree(trimmed);
+            if (node == null || node.isMissingNode()) {continue;}
+            AnnotationMap annotations = AnnotationExtractor.extract(trimmed);
+            goals.add(parseNode(node, trimmed, annotations).goal());
         }
         return goals;
     }
 
+    static String stripFrontMatter(String yamlContent) {
+        String[] parts = DOC_SEPARATOR.split(yamlContent, 2);
+        if (parts.length < 2) {return yamlContent;}
+        String firstSection = parts[0].trim();
+        if (firstSection.contains("playbook:") || firstSection.contains("schema:")) {
+            return parts[1];
+        }
+        return yamlContent;
+    }
+
+
     private GoalParseResult parseNode(JsonNode root, String rawYaml, AnnotationMap documentAnnotations) {
-        String name        = requireField(root, "goal");
-        String description = textOrDefault(root, "description", "");
-        int    priority    = root.has("priority") ? root.get("priority").asInt() : 0;
+        String name        = resolveGoalName(root, documentAnnotations);
+        String description = resolveDescription(root, documentAnnotations);
+        int    priority    = resolvePriority(root, documentAnnotations);
         String forEach     = textOrDefault(root, "for-each", null);
 
-        Set<String>           provides      = parseProvides(root);
-        List<GoalRequirement> requires      = parseRequires(root);
+        Set<String>           provides      = resolveProvides(root, documentAnnotations);
+        List<GoalRequirement> requires      = resolveRequires(root, documentAnnotations);
         List<ConditionProbe>  satisfiedWhen = parseSatisfiedWhen(root);
 
         String achieveSection = extractAchieveSection(rawYaml);
@@ -87,6 +104,65 @@ public class GoalYamlParser {
                                                  satisfiedWhen, achieve, metadata, priority, forEach, humanGating);
         return new GoalParseResult(goal, documentAnnotations);
     }
+
+    private String resolveGoalName(JsonNode root, AnnotationMap annotations) {
+        return annotations.forDocument("goal")
+                          .map(a -> a.stringArg(0))
+                          .orElseGet(() -> requireField(root, "goal"));
+    }
+
+    private String resolveDescription(JsonNode root, AnnotationMap annotations) {
+        return annotations.forDocument("description")
+                          .map(a -> a.stringArg(0))
+                          .orElseGet(() -> textOrDefault(root, "description", ""));
+    }
+
+    private int resolvePriority(JsonNode root, AnnotationMap annotations) {
+        return annotations.forDocument("priority")
+                          .map(a -> Integer.parseInt(a.stringArg(0)))
+                          .orElseGet(() -> root.has("priority") ? root.get("priority").asInt() : 0);
+    }
+
+    private Set<String> resolveProvides(JsonNode root, AnnotationMap annotations) {
+        var annotation = annotations.forDocument("provides");
+        if (annotation.isPresent()) {
+            Set<String> result = new HashSet<>();
+            for (AnnotationArg arg : annotation.get().args()) {
+                if (arg instanceof AnnotationArg.Positional p) {
+                    result.add(p.value());
+                } else if (arg instanceof AnnotationArg.Named n) {
+                    result.add(n.name() + ":" + n.value());
+                }
+            }
+            return result;
+        }
+        return parseProvides(root);
+    }
+
+    private List<GoalRequirement> resolveRequires(JsonNode root, AnnotationMap annotations) {
+        var annotation = annotations.forDocument("requires");
+        if (annotation.isPresent()) {
+            List<GoalRequirement> result  = new ArrayList<>();
+            List<AnnotationArg>   args    = annotation.get().args();
+            String                capName = null;
+            String                capSub  = null;
+            for (AnnotationArg arg : args) {
+                if (arg instanceof AnnotationArg.Positional p) {
+                    result.add(GoalRequirement.named(p.value()));
+                } else if (arg instanceof AnnotationArg.Named n) {
+                    if ("capability".equals(n.name())) {capName = n.value();} else if ("sub".equals(n.name())) {
+                        capSub = n.value();
+                    }
+                }
+            }
+            if (capName != null) {
+                result.add(GoalRequirement.capability(capName, capSub));
+            }
+            return result;
+        }
+        return parseRequires(root);
+    }
+
 
     private Set<String> parseProvides(JsonNode root) {
         if (!root.has("provides")) {return Set.of();}

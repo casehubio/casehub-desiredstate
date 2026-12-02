@@ -1,4 +1,6 @@
+playbook: "1.0"
+schema: goal
+---
+#@goal(never-on)
 #@condition(false)
-goal: never-on
-provides:
-  - disabled-capability
+#@provides(disabled-capability)

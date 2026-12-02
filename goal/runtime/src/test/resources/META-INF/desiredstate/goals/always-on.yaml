@@ -1,3 +1,5 @@
-goal: always-on
-provides:
-  - test-capability
+playbook: "1.0"
+schema: goal
+---
+#@goal(always-on)
+#@provides(test-capability)

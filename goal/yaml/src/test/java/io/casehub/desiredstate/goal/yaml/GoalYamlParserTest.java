@@ -18,23 +18,25 @@ class GoalYamlParserTest {
     @Test
     void parsesCompleteGoalDefinition() throws IOException {
         String yaml = """
-                goal: signal-cli-installed
-                description: "signal-cli binary available on PATH"
-                provides:
-                  - "command:signal-cli"
-                requires:
-                  - homebrew-available
-                satisfied-when:
-                  - command-check:
-                      command: signal-cli --version
-                achieve:
-                  - process:
-                      command: brew
-                      args:
-                        - install
-                        - signal-cli
-                priority: 10
-                """;
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(signal-cli-installed)
+                      #@description("signal-cli binary available on PATH")
+                      #@provides(command:signal-cli)
+                      #@requires(homebrew-available)
+                      #@priority(10)
+                      
+                      satisfied-when:
+                        - command-check:
+                            command: signal-cli --version
+                      achieve:
+                        - process:
+                            command: brew
+                            args:
+                              - install
+                              - signal-cli
+                      """;
 
         GoalDefinition goal = parser.parse(yaml).goal();
 
@@ -55,15 +57,17 @@ class GoalYamlParserTest {
     @Test
     void parsesCapabilityRequirement() throws IOException {
         String yaml = """
-                goal: sms-receive
-                requires:
-                  - capability: sms
-                    sub: receive
-                satisfied-when:
-                  - capability-check:
-                      name: sms
-                      sub: receive
-                """;
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(sms-receive)
+                      #@requires(capability: sms, sub: receive)
+                      
+                      satisfied-when:
+                        - capability-check:
+                            name: sms
+                            sub: receive
+                      """;
 
         GoalDefinition goal = parser.parse(yaml).goal();
 
@@ -76,11 +80,14 @@ class GoalYamlParserTest {
     @Test
     void parsesGoapMetadata() throws IOException {
         String yaml = """
+                      playbook: "1.0"
+                      schema: goal
+                      ---
                       #@goal(install-db)
                       #@effect(install-db=present, database-available=present)
                       #@cost(5.0)
                       #@benefit(0.2)
-                      goal: install-db
+                      
                       achieve:
                         - process:
                             command: apt install postgresql
@@ -96,17 +103,21 @@ class GoalYamlParserTest {
     @Test
     void parsesConditionalAchieve() throws IOException {
         String yaml = """
-                goal: install-tool
-                achieve:
-                  - when: ${platform.os} == 'macos'
-                    process:
-                      command: brew
-                      args: [install, tool]
-                  - when: ${platform.os} == 'linux'
-                    process:
-                      command: apt
-                      args: [install, -y, tool]
-                """;
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(install-tool)
+                      
+                      achieve:
+                        - when: ${platform.os} == 'macos'
+                          process:
+                            command: brew
+                            args: [install, tool]
+                        - when: ${platform.os} == 'linux'
+                          process:
+                            command: apt
+                            args: [install, -y, tool]
+                      """;
 
         GoalDefinition goal = parser.parse(yaml).goal();
 
@@ -121,8 +132,11 @@ class GoalYamlParserTest {
     @Test
     void missingGoalFieldThrows() {
         String yaml = """
-                description: "Missing goal name"
-                """;
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      description: "Missing goal name"
+                      """;
 
         assertThatThrownBy(() -> parser.parse(yaml))
                 .isInstanceOf(IllegalArgumentException.class)
@@ -132,8 +146,11 @@ class GoalYamlParserTest {
     @Test
     void minimalGoalDefinition() throws IOException {
         String yaml = """
-                goal: minimal
-                """;
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(minimal)
+                      """;
 
         GoalDefinition goal = parser.parse(yaml).goal();
 
@@ -149,8 +166,8 @@ class GoalYamlParserTest {
     @Test
     void parseCostAnnotation() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@cost(5)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -162,8 +179,8 @@ class GoalYamlParserTest {
     @Test
     void parseEffectAnnotation() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@effect(database=present)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -177,8 +194,8 @@ class GoalYamlParserTest {
     @Test
     void parseBenefitAnnotation() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@benefit(3)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -190,8 +207,8 @@ class GoalYamlParserTest {
     @Test
     void parsePreconditionAnnotation() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@precondition(database=absent)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -205,8 +222,8 @@ class GoalYamlParserTest {
     @Test
     void parseOnFailureAnnotation() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@on-failure(retry)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -218,8 +235,8 @@ class GoalYamlParserTest {
     @Test
     void parseApprovalRequired() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@approval-required
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -231,7 +248,7 @@ class GoalYamlParserTest {
     @Test
     void noApprovalRequiredDefaultsToNone() throws IOException {
         String yaml = """
-                      goal: test-goal
+                      #@goal(test-goal)
                       achieve:
                         - echo:
                             message: hello
@@ -243,9 +260,9 @@ class GoalYamlParserTest {
     @Test
     void parseResultExposesAnnotations() throws IOException {
         String yaml = """
+                      #@goal(test-goal)
                       #@cost(5)
                       #@benefit(3)
-                      goal: test-goal
                       achieve:
                         - echo:
                             message: hello
@@ -286,13 +303,13 @@ class GoalYamlParserTest {
     @Test
     void multipleAnnotationsCombined() throws IOException {
         String yaml = """
+                      #@goal(full-annotations)
                       #@cost(10)
                       #@benefit(5)
                       #@effect(service=present, db=present)
                       #@precondition(network=absent)
                       #@on-failure(abort)
                       #@approval-required
-                      goal: full-annotations
                       achieve:
                         - echo:
                             message: deploy
@@ -305,6 +322,46 @@ class GoalYamlParserTest {
         assertThat(goal.metadata()).containsKey("effect");
         assertThat(goal.metadata()).containsKey("precondition");
         assertThat(goal.humanGating()).isEqualTo(HumanGating.PROVISION_ONLY);
+    }
+
+    @Test
+    void parsesMultiDocumentGoalFile() throws IOException {
+        String yaml = """
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(signal-cli-installed)
+                      #@provides(command:signal-cli)
+                      
+                      satisfied-when:
+                        - command-check:
+                            command: signal-cli --version
+                      achieve:
+                        - process:
+                            command: brew
+                            args: [install, signal-cli]
+                      ---
+                      #@goal(signal-cli-running)
+                      #@requires(signal-cli-installed)
+                      
+                      satisfied-when:
+                        - health-check:
+                            url: http://localhost:7583/api/v1/rpc
+                      achieve:
+                        - process:
+                            command: signal-cli
+                            args: [daemon, --tcp]
+                      """;
+
+        var goals = parser.parseAll(yaml);
+
+        assertThat(goals).hasSize(2);
+        assertThat(goals.get(0).name()).isEqualTo("signal-cli-installed");
+        assertThat(goals.get(0).provides()).containsExactly("command:signal-cli");
+        assertThat(goals.get(1).name()).isEqualTo("signal-cli-running");
+        assertThat(goals.get(1).requires()).hasSize(1);
+        assertThat(((GoalRequirement.Named) goals.get(1).requires().getFirst()).goalName())
+                .isEqualTo("signal-cli-installed");
     }
 
 
