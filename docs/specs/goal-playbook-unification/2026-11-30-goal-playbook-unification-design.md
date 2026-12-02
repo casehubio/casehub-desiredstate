@@ -347,6 +347,12 @@ The engine-goal-adapter module lives in the engine repo (orchestration-tier), de
 `goal/core` (foundation-tier). This preserves the tier boundary — desiredstate never depends
 on engine, engine depends on desiredstate's goal SPI.
 
+> **Update (engine#1420):** desiredstate already depends on engine through `engine-adapter`
+> (`casehub-desiredstate-engine`), so placing the adapter in engine created a repository-level
+> cycle. The adapter now lives in desiredstate as `goal/adapter-engine`
+> (`casehub-desiredstate-goal-engine`, package `io.casehub.desiredstate.goal.engine`), next to
+> the other goal adapters. Activation is unchanged: add that dependency to swap in `EngineGoalPlanner`.
+
 ## Unified Planning
 
 Goal resolution is a phase of the existing planning loop, not a separate system. The
