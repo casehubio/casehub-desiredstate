@@ -26,7 +26,6 @@
         <module>runtime</module>
         <module>runtime-spring</module>
         <module>testing</module>
-        <module>engine-adapter</module>
         <module>work-adapter</module>
         <module>ras-adapter</module>
         <module>persistence-jpa-common</module>
@@ -134,11 +133,6 @@
                 <artifactId>casehub-desiredstate-testing</artifactId>
                 <version>${project.version}</version>
                 <scope>test</scope>
-            </dependency>
-            <dependency>
-                <groupId>io.casehub</groupId>
-                <artifactId>casehub-desiredstate-engine</artifactId>
-                <version>${project.version}</version>
             </dependency>
             <dependency>
                 <groupId>io.casehub</groupId>

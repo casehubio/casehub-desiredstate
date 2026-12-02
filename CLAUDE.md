@@ -16,7 +16,7 @@ IoT devices, CaseHub agents, or infrastructure resources. Domains plug in via SP
 contributes only domain-specific knowledge via SPIs: GoalCompiler, ActualStateAdapter, NodeProvisioner,
 FaultPolicy, DriftPolicy, EventSource, HumanNodeHandler, PendingApprovalHandler. NodeProvisionerRouter dispatches to
 provisioners by NodeType. Execution delegates to TransitionExecutor SPI — SimpleTransitionExecutor (default)
-for lightweight deployments; CaseTransitionExecutor (engine-adapter, classpath-activated) for case-backed
+for lightweight deployments; CaseTransitionExecutor (casehub-engine-desiredstate, classpath-activated) for case-backed
 execution with Worker(Workflow) phases via casehub-engine-flow.
 
 **Architecture:** `ARC42STORIES.MD` — Arc42Stories format, CaseHub Foundation-tier profile
@@ -53,7 +53,6 @@ mvn --batch-mode deploy -DskipTests   # CI only — requires GITHUB_TOKEN
 | `runtime/` | `casehub-desiredstate` | `io.casehub.desiredstate.runtime` | Quarkus CDI wiring — depends on runtime-core. CDI bridges (CdiNodeProvisionerRouter (`@DefaultBean`), StatefulNodeProvisionerRouter (lifecycle-aware, wraps provisioners with `StatefulNodeProvisioner`), CdiTransitionActionHandler (CloudEvent dispatch for lifecycle actions), CdiActualStateAdapterRouter, CdiDiscoveryAdapterRouter, CdiMergedEventSource: `Instance<T>` → `List<T>`), RuntimeBeans (`@Produces` methods instantiating runtime-core POJOs and `@DefaultBean` fallbacks), SituationRecompilerDispatch (`@Observes` lifecycle — CDI-only, no Spring equivalent). |
 | `runtime-spring/` | `casehub-desiredstate-runtime-spring` | `io.casehub.desiredstate.runtime.spring` | Spring `@AutoConfiguration` — `@Bean` methods instantiating runtime-core POJOs. CDI bridges: `Event<CloudEvent>` → `ApplicationEventPublisher`, `Instance<T>` → `List<T>`, `@DefaultBean` → `@ConditionalOnMissingBean`. Full fallback bean parity with CDI: HumanNodeHandler, PendingApprovalHandler, LifecycleStepExecutor, NotificationSink, ConfigurationRetriever, ConfigurationAdapter, MergedEventSource, ActualStateAdapterRouter, PlanApprovalPolicy, PlanApprovalHandler. LifecycleManager bean. NodeProvisionerRouter with PreferenceProvider + StatefulNodeProvisioner wrapping. `SpringJandexSupport` — shared Jandex index loading and `@NodeTypeId` scanning utility for all Spring surface modules. |
 | `testing/` | `casehub-desiredstate-testing` | `io.casehub.desiredstate.testing` | Mock SPIs and test fixtures. `MockDriftPolicy`, `MockExemptionStore`. **Test scope only.** |
-| `engine-adapter/` | `casehub-desiredstate-engine` | `io.casehub.desiredstate.engine` | CaseTransitionExecutor — orchestration-tier bridge. Generates cases with Worker(Workflow) phases. DesiredStateDispatch registers `desiredstate:dispatch` via CallableDispatchRegistry (engine-flow) for workflow step execution with full PendingApproval lifecycle. DesiredStateReplanDispatch registers `desiredstate:replan` for RAS-triggered situation response via SituationRecompilerEngine (reads ActualState via ActualStateAdapterRouter). DesiredStateReplanDispatch delegates to CrossDomainCompositionEngine when composition is active. CTE pre-filters approval-gated nodes before case creation. |
 | `work-adapter/` | `casehub-desiredstate-work` | `io.casehub.desiredstate.work` | WorkItemPendingApprovalHandler — WorkItem-backed approval lifecycle via WorkItemCreator SPI. Classpath-activated, displaces NoOpPendingApprovalHandler. |
 | `examples/dungeon/` | `casehub-desiredstate-example-dungeon` | `io.casehub.desiredstate.example.dungeon` | Nefarious Dungeons — teaching example implementing all SPIs with 2D tile visualizer. |
 | `examples/pipeline/` | `casehub-desiredstate-example-pipeline` | `io.casehub.desiredstate.example.pipeline` | Data Pipeline — teaching example with medallion architecture (Bronze/Silver/Gold), schema validation, three-tier fault escalation (retry → AI → human), pluggable `ExecutionBackend` strategy per processing stage. PendingApproval gates on Gold-tier nodes. |
@@ -264,7 +263,7 @@ to the provisioner. Precedence per action: humanGating > PendingApproval > provi
 instance-level gating. Merge: per-action OR — either source can elevate an action to human-gated.
 
 `NoOpHumanNodeHandler` (`@DefaultBean`) skips the node for both actions (misconfiguration signal).
-Human nodes that need lifecycle management require `CaseTransitionExecutor` (engine-adapter) — it
+Human nodes that need lifecycle management require `CaseTransitionExecutor` (casehub-engine-desiredstate) — it
 creates `HumanTaskTarget` case bindings (binding names: `human-provision-<nodeId>`,
 `human-deprovision-<nodeId>`), delegating human task execution to casehub-work. CTE cancels any
 previous active case before starting a new one, cascading cancellation to associated WorkItems.

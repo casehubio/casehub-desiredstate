@@ -22,7 +22,6 @@ The framework is domain-agnostic. It provides graph management, topological tran
 | `api/` | `casehub-desiredstate-api` | Always. Core SPIs and domain types. Pure Java + Mutiny `provided`. No CDI, no framework. |
 | `runtime/` | `casehub-desiredstate` | Always in production. CDI runtime: reconciliation loop, transition planner, fault policy engine. `@ApplicationScoped` beans. OpenTelemetry instrumented. |
 | `testing/` | `casehub-desiredstate-testing` | Test scope only. Mock SPI implementations and test utilities. |
-| `engine-adapter/` | `casehub-desiredstate-engine` | When transition plans should become casehub-engine cases with Worker(Workflow) phases. Classpath-activated -- displaces `SimpleTransitionExecutor`. |
 | `work-adapter/` | `casehub-desiredstate-work` | When approval-gated nodes need WorkItem-backed approval lifecycle via casehub-work. Classpath-activated. |
 | `ras-adapter/` | `casehub-desiredstate-ras` | When reconciliation faults and drift should feed into casehub-ras situation detection. Provides ganglia, situation definitions, and correlation key extraction. |
 | `persistence-jpa/` | `casehub-desiredstate-persistence-jpa` | When fault counts must survive restarts. JPA-backed `FaultCountStore` with Flyway migration. Tier 2 in CDI priority ladder -- yields to application-provided stores. |
@@ -117,7 +116,7 @@ SPI: `readActual(DesiredStateGraph desired, String tenancyId) -> ActualState`. R
 SPI: `execute(TransitionPlan plan, String tenancyId) -> TransitionResult`. Three implementations:
 - `SimpleTransitionExecutor` (`@DefaultBean`) -- sequential in-process execution using `NodeProvisioner` directly. Handles `PendingApproval` re-entry and `HumanNodeHandler` delegation. Precedence per action: humanGating > PendingApproval > provisioner.
 - `ParallelTransitionExecutor` -- layer-based concurrent provisioning via virtual threads. Independent nodes (same topological layer) provision concurrently; dependencies between layers are respected. Per-NodeType `Semaphore` rate limiting from `NodeProvisioner.maxConcurrency()`. Failure in one layer propagates to dependents in subsequent layers. Activated via `PARALLEL_EXECUTION` BooleanPreference.
-- `CaseTransitionExecutor` (engine-adapter) -- translates the plan into a casehub-engine `CaseDefinition` with prune/grow Worker(Workflow) phases and `HumanTaskTarget` bindings, then starts it via `CaseHubRuntime`.
+- `CaseTransitionExecutor` (`casehub-engine-desiredstate`, in engine repo) -- translates the plan into a casehub-engine `CaseDefinition` with prune/grow Worker(Workflow) phases and `HumanTaskTarget` bindings, then starts it via `CaseHubRuntime`.
 
 ### FaultPolicy / FaultPolicyEngine
 
@@ -163,7 +162,7 @@ StepOutcome onProvision(DesiredNode node, ProvisionContext context);
 default StepOutcome onDeprovision(DesiredNode node, DeprovisionContext context);  // default: Skipped
 ```
 
-`NoOpHumanNodeHandler` (`@DefaultBean`) skips the node for both actions -- misconfiguration signal. Human nodes that need lifecycle management require `CaseTransitionExecutor` (engine-adapter), which creates `HumanTaskTarget` case bindings delegating to casehub-work.
+`NoOpHumanNodeHandler` (`@DefaultBean`) skips the node for both actions -- misconfiguration signal. Human nodes that need lifecycle management require `CaseTransitionExecutor` (`casehub-engine-desiredstate`, in engine repo), which creates `HumanTaskTarget` case bindings delegating to casehub-work.
 
 ### PendingApprovalHandler
 

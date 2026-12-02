@@ -33,14 +33,14 @@
 - Create: `goal/api/pom.xml`
 - Modify: `goal/pom.xml` (add `api` module)
 - Modify: `pom.xml` (root — add `casehub-desiredstate-goal-api` to dependencyManagement)
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalPlanner.java` → `goal/api/src/main/java/io/casehub/desiredstate/goal/GoalPlanner.java`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalDefinition.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalRequirement.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalRegistry.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalStateEvaluator.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/ResolvedGoal.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/ResolvedGoalGraph.java` → `goal/api/...`
-- Move: `goal/core/src/main/java/io/casehub/desiredstate/goal/GoalPlanningException.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalPlanner.java` → `goal/api/src/main/java/io/casehub/desiredstate/goal/GoalPlanner.java`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalDefinition.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalRequirement.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalRegistry.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalStateEvaluator.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/ResolvedGoal.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/ResolvedGoalGraph.java` → `goal/api/...`
+- Move: `../../../goal/api/src/main/java/io/casehub/desiredstate/goal/GoalPlanningException.java` → `goal/api/...`
 - Modify: `goal/core/pom.xml` (add dependency on `casehub-desiredstate-goal-api`)
 
 **Interfaces:**
