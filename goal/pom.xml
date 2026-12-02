@@ -15,6 +15,7 @@
     <name>CaseHub Desired State :: Goal :: Parent</name>
 
     <modules>
+        <module>api</module>
         <module>core</module>
         <module>resolver</module>
         <module>yaml</module>

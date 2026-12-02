@@ -2,7 +2,6 @@ package io.casehub.desiredstate.goal.probe;
 
 import io.casehub.desiredstate.goal.ConditionProbe;
 import io.casehub.desiredstate.goal.GoalDefinition;
-import io.casehub.yaml.plugin.api.Action;
 import io.casehub.yaml.plugin.api.Definition;
 import io.casehub.yaml.plugin.api.MapServiceRegistry;
 import io.casehub.yaml.plugin.api.PluginRegistry;
