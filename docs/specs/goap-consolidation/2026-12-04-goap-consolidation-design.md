@@ -262,28 +262,26 @@ backward-chaining operates on the same goal graph and cannot discover a path tha
 doesn't exist. TIMEOUT is different: the path may exist but the iteration budget
 was insufficient to find it.
 
-#### CDI injection (Phase 3 — deferred)
+**Mode preservation on fallback:** On TIMEOUT, `GoapGoalPlanner` passes the caller's
+original `ResolutionMode` to `BackwardChainingGoalPlanner`. After Phase 3, the fallback
+planner supports INTERACTIVE mode (priority-based ranking) and CAN honor the request.
+The result graph's `mode` field reflects the mode the fallback planner actually used —
+not a downgraded value. Setting `mode` to `AUTOMATED` on fallback would be incorrect
+because the fallback planner CAN produce INTERACTIVE results (with provider alternatives
+ranked by priority instead of cost).
 
-`GoapGoalPlanner` creates `BackwardChainingGoalPlanner` via `new BackwardChainingGoalPlanner()`
-in Phases 1–2. This is correct for the mechanical move: the existing `EngineGoalPlanner`
-already does direct construction, and the displacement model means no
-`BackwardChainingGoalPlanner`-typed bean exists when the GOAP planner is active (the
-`@DefaultBean` producer is suppressed).
+#### Fallback planner — direct construction is correct
 
-Phase 3 introduces INTERACTIVE mode on `BackwardChainingGoalPlanner`. At that point,
-the privately-constructed fallback instance in `GoapGoalPlanner` would not receive the
-enhancement. Phase 3 must redesign the wiring:
+`GoapGoalPlanner` creates `BackwardChainingGoalPlanner` via `new BackwardChainingGoalPlanner()`.
+This is correct in all phases because `BackwardChainingGoalPlanner` is stateless — zero
+fields, zero constructor parameters. Its `plan()` method receives `GoalRegistry` and
+`GoalStateEvaluator` as parameters; INTERACTIVE mode (Phase 3) is an algorithm change
+using the same parameters, not a dependency change. A directly-constructed instance is
+behaviorally identical to a CDI-injected one.
 
-1. Split `GoalRuntimeBeans` producer: add a separate `@Produces @ApplicationScoped
-   BackwardChainingGoalPlanner` producer (not `@DefaultBean`, not typed as `GoalPlanner`)
-   so the concrete bean always exists regardless of displacement
-2. Change `GoapGoalPlanner` to inject `BackwardChainingGoalPlanner` by concrete type
-3. Update `GoapGoalPlannerAutoConfiguration` in Spring to inject the backward-chaining
-   planner bean
-
-This wiring change is deferred to Phase 3 because it only matters when INTERACTIVE
-mode is added. Premixing it into Phase 1 would contradict D6's no-arg construction
-(`new GoapGoalPlanner()`) and the existing bean displacement model.
+This matches the existing pattern in both `GoalRuntimeBeans.goalPlanner()` and
+`GoalAutoConfiguration.goalPlanner()`, which both use `new BackwardChainingGoalPlanner()`.
+It is also consistent with D6's no-arg construction model for `GoapGoalPlanner`.
 
 **Jackson dependency extraction:** `GoapWorldState.openWorld(com.fasterxml.jackson.databind.JsonNode)`
 is an engine-specific factory method used exclusively by engine classes (`GoapDecompositionStrategy`,
