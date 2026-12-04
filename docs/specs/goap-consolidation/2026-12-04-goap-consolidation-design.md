@@ -247,9 +247,20 @@ public record PlanResult(List<GoapAction> actions, PlanOutcome outcome, int iter
   and iteration count
 - `INFEASIBLE`: search space exhausted, no path exists
 
-`GoapGoalPlanner` checks `outcome` and handles failure (log warning, fall back to
-backward-chaining, or propagate as `GoalPlanningException`) rather than silently
-constructing an incomplete `ResolvedGoalGraph`.
+`GoapGoalPlanner` checks `outcome` and applies a deterministic failure policy:
+
+| Outcome | Action |
+|---|---|
+| `SATISFIED` | Return empty resolved graph — goal already met, no actions needed |
+| `PLANNED` | Construct resolved graph from the action plan |
+| `TIMEOUT` | Log warning (goal conditions, iteration count, `maxIterations` config), then fall back to `BackwardChainingGoalPlanner` — the bounded A* exhausted its iteration budget, but the unbounded backward-chaining planner traverses the dependency graph directly in O(G) and always terminates |
+| `INFEASIBLE` | Propagate as `GoalPlanningException` with goal conditions and available action names — the entire search space was exhausted, so no algorithm can find a path with these actions |
+
+Falling back on INFEASIBLE would mask GOAP metadata modeling errors (incorrect
+preconditions/effects that prevent a valid path). If A* exhausts the search space,
+backward-chaining operates on the same goal graph and cannot discover a path that
+doesn't exist. TIMEOUT is different: the path may exist but the iteration budget
+was insufficient to find it.
 
 #### CDI injection
 
@@ -261,6 +272,49 @@ enhancement, but `GoapGoalPlanner`'s privately-constructed fallback instance doe
 **Decision:** `GoapGoalPlanner` CDI-injects the `BackwardChainingGoalPlanner` bean
 rather than constructing it directly. This ensures the fallback path receives the
 same enhancements as the primary CDI-managed instance.
+
+**CDI wiring change required.** The current `GoalRuntimeBeans` producer:
+
+```java
+@Produces @DefaultBean @ApplicationScoped
+public GoalPlanner goalPlanner() {
+    return new BackwardChainingGoalPlanner();
+}
+```
+
+produces a bean of type `GoalPlanner` (the declared return type). When
+`GoapGoalPlanner` (`@ApplicationScoped GoalPlanner`) is on classpath, `@DefaultBean`
+suppresses this producer entirely — no `BackwardChainingGoalPlanner` instance exists
+in the CDI container. An injection point of concrete type `BackwardChainingGoalPlanner`
+in `GoapGoalPlanner` would fail with an unsatisfied dependency.
+
+**Fix:** Split the producer in `GoalRuntimeBeans` to separate the concrete bean from
+the SPI displacement:
+
+```java
+@Produces @ApplicationScoped
+public BackwardChainingGoalPlanner backwardChainingPlanner() {
+    return new BackwardChainingGoalPlanner();
+}
+
+@Produces @DefaultBean @ApplicationScoped
+public GoalPlanner goalPlanner(BackwardChainingGoalPlanner backward) {
+    return backward;
+}
+```
+
+The `BackwardChainingGoalPlanner` producer is not `@DefaultBean` — it is always
+available regardless of which `GoalPlanner` implementation is active. The
+`GoalPlanner` `@DefaultBean` producer injects it rather than constructing its own
+instance, ensuring a single `BackwardChainingGoalPlanner` instance in the container.
+
+Result:
+- **Without `goal-planner-goap`:** `BackwardChainingGoalPlanner` bean exists;
+  `GoalPlanner` resolves to it via `@DefaultBean` producer
+- **With `goal-planner-goap`:** `BackwardChainingGoalPlanner` bean exists;
+  `GoalPlanner` resolves to `GoapGoalPlanner` (displaces `@DefaultBean`);
+  `GoapGoalPlanner` injects `BackwardChainingGoalPlanner` by concrete type for
+  fallback and TIMEOUT recovery
 
 **Jackson dependency extraction:** `GoapWorldState.openWorld(com.fasterxml.jackson.databind.JsonNode)`
 is an engine-specific factory method used exclusively by engine classes (`GoapDecompositionStrategy`,
