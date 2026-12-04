@@ -206,7 +206,7 @@ This would silently break the classpath-activation contract.
 | `api/.../plan/goap/Condition.java` | Same module | Package rename |
 | `api/.../plan/goap/CostFunction.java` | Same module | Package rename |
 | `api/.../plan/goap/PlannerConfig.java` | Same module | Package rename |
-| `goal-adapter/.../EngineGoalPlanner.java` | Same module, renamed `GoapGoalPlanner` | Package rename, class rename, remove engine package prefix; CDI-inject fallback planner (see §CDI injection) |
+| `goal-adapter/.../EngineGoalPlanner.java` | Same module, renamed `GoapGoalPlanner` | Package rename, class rename, remove engine package prefix |
 
 New package: `io.casehub.desiredstate.goal.planner.goap`
 
