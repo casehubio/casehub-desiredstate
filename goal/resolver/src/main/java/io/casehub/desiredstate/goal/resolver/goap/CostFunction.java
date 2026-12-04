@@ -13,14 +13,9 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.casehub.desiredstate.goal.planner.goap;
+package io.casehub.desiredstate.goal.resolver.goap;
 
-public enum Condition {
-  TRUE,
-  FALSE,
-  UNKNOWN;
-
-  public static Condition fromBoolean(boolean value) {
-    return value ? TRUE : FALSE;
-  }
+@FunctionalInterface
+public interface CostFunction {
+  double compute(GoapWorldState currentState);
 }

@@ -13,9 +13,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.casehub.desiredstate.goal.planner.goap;
+package io.casehub.desiredstate.goal.resolver.goap;
 
-@FunctionalInterface
-public interface CostFunction {
-  double compute(GoapWorldState currentState);
+import java.util.Set;
+
+public record PlannerConfig(
+    int maxIterations,
+    Set<String> blacklistedActions,
+    boolean backwardPruning,
+    boolean forwardSimulation) {
+
+  public static final int DEFAULT_MAX_ITERATIONS = 10_000;
+
+  public static PlannerConfig defaults() {
+    return new PlannerConfig(DEFAULT_MAX_ITERATIONS, Set.of(), true, true);
+  }
+
+  public PlannerConfig {
+    blacklistedActions = Set.copyOf(blacklistedActions);
+    if (maxIterations < 1) throw new IllegalArgumentException("maxIterations must be >= 1");
+  }
 }

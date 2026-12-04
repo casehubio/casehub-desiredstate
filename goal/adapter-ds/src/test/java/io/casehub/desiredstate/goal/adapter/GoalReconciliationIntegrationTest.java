@@ -10,7 +10,7 @@ import io.casehub.desiredstate.api.TransitionPlan;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
-import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
+import io.casehub.desiredstate.goal.resolver.GoalResolver;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
 import io.casehub.desiredstate.runtime.DefaultActualStateAdapterRouter;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
@@ -39,7 +39,7 @@ import static org.awaitility.Awaitility.await;
 
 class GoalReconciliationIntegrationTest {
 
-    private final BackwardChainingGoalPlanner goalPlanner = new BackwardChainingGoalPlanner();
+    private final GoalResolver goalPlanner = new GoalResolver();
     private final GoalGraphCompiler compiler = new GoalGraphCompiler();
     private final DesiredStateGraphFactory graphFactory = new DefaultDesiredStateGraphFactory();
     private final GoalDiscovery discovery = new GoalDiscovery();

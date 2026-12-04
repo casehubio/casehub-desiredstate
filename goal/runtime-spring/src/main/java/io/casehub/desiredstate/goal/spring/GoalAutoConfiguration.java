@@ -6,7 +6,7 @@ import io.casehub.desiredstate.goal.GoalRegistry;
 import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
-import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
+import io.casehub.desiredstate.goal.resolver.GoalResolver;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
 import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.core.playbook.PlaybookCapabilities;
@@ -29,7 +29,7 @@ public class GoalAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public GoalPlanner goalPlanner() {
-        return new BackwardChainingGoalPlanner();
+        return new GoalResolver();
     }
 
     @Bean

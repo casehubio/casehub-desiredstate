@@ -13,24 +13,21 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.casehub.desiredstate.goal.planner.goap;
+package io.casehub.desiredstate.goal.resolver.goap;
 
-import java.util.Set;
+import static org.assertj.core.api.Assertions.assertThat;
 
-public record PlannerConfig(
-    int maxIterations,
-    Set<String> blacklistedActions,
-    boolean backwardPruning,
-    boolean forwardSimulation) {
+import org.junit.jupiter.api.Test;
 
-  public static final int DEFAULT_MAX_ITERATIONS = 10_000;
+class ConditionTest {
 
-  public static PlannerConfig defaults() {
-    return new PlannerConfig(DEFAULT_MAX_ITERATIONS, Set.of(), true, true);
+  @Test
+  void fromBoolean_true() {
+    assertThat(Condition.fromBoolean(true)).isEqualTo(Condition.TRUE);
   }
 
-  public PlannerConfig {
-    blacklistedActions = Set.copyOf(blacklistedActions);
-    if (maxIterations < 1) throw new IllegalArgumentException("maxIterations must be >= 1");
+  @Test
+  void fromBoolean_false() {
+    assertThat(Condition.fromBoolean(false)).isEqualTo(Condition.FALSE);
   }
 }

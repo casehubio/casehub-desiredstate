@@ -25,7 +25,6 @@
         <module>runtime</module>
         <module>runtime-spring</module>
         <module>probe</module>
-        <module>planner-goap</module>
-        <module>planner-goap-spring</module>
+
     </modules>
 </project>

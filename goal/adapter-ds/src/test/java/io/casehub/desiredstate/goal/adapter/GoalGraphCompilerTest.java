@@ -11,7 +11,7 @@ import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
-import io.casehub.desiredstate.goal.resolver.BackwardChainingGoalPlanner;
+import io.casehub.desiredstate.goal.resolver.GoalResolver;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
 import org.junit.jupiter.api.Test;
 
@@ -22,7 +22,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class GoalGraphCompilerTest {
 
     private final GoalGraphCompiler compiler = new GoalGraphCompiler();
-    private final BackwardChainingGoalPlanner planner = new BackwardChainingGoalPlanner();
+    private final GoalResolver planner = new GoalResolver();
     private final DesiredStateGraphFactory factory = new DefaultDesiredStateGraphFactory();
 
     @Test

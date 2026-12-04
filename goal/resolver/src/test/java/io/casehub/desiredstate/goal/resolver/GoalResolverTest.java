@@ -13,7 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.casehub.desiredstate.goal.planner.goap;
+package io.casehub.desiredstate.goal.resolver;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -24,13 +24,14 @@ import io.casehub.desiredstate.goal.GoalRequirement;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
+import io.casehub.desiredstate.goal.resolver.goap.GoapAction;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 
-class GoapGoalPlannerTest {
+class GoalResolverTest {
 
-  private final GoapGoalPlanner planner = new GoapGoalPlanner();
+  private final GoalResolver planner = new GoalResolver();
 
   @Test
   void readsEffectCostBenefitFromMetadata() {
@@ -75,7 +76,7 @@ class GoapGoalPlannerTest {
   }
 
   @Test
-  void fallsBackToBackwardChainingWithoutGoapAnnotations() {
+  void simpleGoalsWithoutGoapMetadata() {
     var registry = new InMemoryGoalRegistry();
     registry.register(
         GoalDefinition.builder("simple-goal")
@@ -91,7 +92,7 @@ class GoapGoalPlannerTest {
   }
 
   @Test
-  void mixedModeGoapsAndSimpleGoals() {
+  void mixedGoalsWithAndWithoutMetadata() {
     var registry = new InMemoryGoalRegistry();
     registry.register(
         GoalDefinition.builder("goap-goal")
@@ -149,21 +150,6 @@ class GoapGoalPlannerTest {
   }
 
   @Test
-  void hasGoapMetadataDetectsAnnotations() {
-    GoalDefinition withEffect =
-        GoalDefinition.builder("g").metadata(Map.of("effect", Map.of("done", true))).build();
-    GoalDefinition withCost = GoalDefinition.builder("g2").metadata(Map.of("cost", 5.0)).build();
-    GoalDefinition withBenefit =
-        GoalDefinition.builder("g3").metadata(Map.of("benefit", 0.5)).build();
-    GoalDefinition without = GoalDefinition.builder("g4").build();
-
-    assertThat(GoapGoalPlanner.hasGoapMetadata(withEffect)).isTrue();
-    assertThat(GoapGoalPlanner.hasGoapMetadata(withCost)).isTrue();
-    assertThat(GoapGoalPlanner.hasGoapMetadata(withBenefit)).isTrue();
-    assertThat(GoapGoalPlanner.hasGoapMetadata(without)).isFalse();
-  }
-
-  @Test
   void toGoapActionMapsFieldsCorrectly() {
     GoalDefinition goal =
         GoalDefinition.builder("install")
@@ -175,7 +161,7 @@ class GoapGoalPlannerTest {
                     "benefit", 0.1))
             .build();
 
-    var action = GoapGoalPlanner.toGoapAction(goal);
+    var action = GoalResolver.toGoapAction(goal);
 
     assertThat(action.name()).isEqualTo("install");
     assertThat(action.effects())
@@ -184,15 +170,6 @@ class GoapGoalPlannerTest {
     assertThat(action.preconditions()).containsEntry("prereq", true);
     assertThat(action.cost()).isEqualTo(3.5);
     assertThat(action.benefit()).isEqualTo(0.1);
-  }
-
-  @Test
-  void hasGoapMetadataDetectsPrecondition() {
-    GoalDefinition withPrecondition =
-        GoalDefinition.builder("g")
-            .metadata(Map.of("precondition", Map.of("database", false)))
-            .build();
-    assertThat(GoapGoalPlanner.hasGoapMetadata(withPrecondition)).isTrue();
   }
 
   @Test
@@ -207,7 +184,7 @@ class GoapGoalPlannerTest {
                     "cost", 5.0))
             .build();
 
-    var action = GoapGoalPlanner.toGoapAction(goal);
+    var action = GoalResolver.toGoapAction(goal);
 
     assertThat(action.preconditions()).containsEntry("prereq", true);
     assertThat(action.preconditions()).containsEntry("database", false);

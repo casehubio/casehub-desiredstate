@@ -13,21 +13,14 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package io.casehub.desiredstate.goal.planner.goap;
+package io.casehub.desiredstate.goal.resolver.goap;
 
-import static org.assertj.core.api.Assertions.assertThat;
+public enum Condition {
+  TRUE,
+  FALSE,
+  UNKNOWN;
 
-import org.junit.jupiter.api.Test;
-
-class ConditionTest {
-
-  @Test
-  void fromBoolean_true() {
-    assertThat(Condition.fromBoolean(true)).isEqualTo(Condition.TRUE);
-  }
-
-  @Test
-  void fromBoolean_false() {
-    assertThat(Condition.fromBoolean(false)).isEqualTo(Condition.FALSE);
+  public static Condition fromBoolean(boolean value) {
+    return value ? TRUE : FALSE;
   }
 }

@@ -18,7 +18,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class BackwardChainingGoalPlannerTest {
 
-    private final BackwardChainingGoalPlanner planner = new BackwardChainingGoalPlanner();
+    private final GoalResolver planner = new GoalResolver();
 
     @Test
     void singleGoalAlreadySatisfied() {
