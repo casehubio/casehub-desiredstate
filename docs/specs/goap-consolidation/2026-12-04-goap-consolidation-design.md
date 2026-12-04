@@ -455,41 +455,45 @@ display order if needed.
 preserves the parent spec's guarantee that `goal-resolver` ignores GOAP fields
 (cost, effects). Cost-based ranking in INTERACTIVE mode requires `GoapGoalPlanner`.
 
-`ResolvedGoalGraph` gains a third field (Phase 3 — deferrable):
+`ResolvedGoalGraph` gains two new fields (Phase 3 — deferrable):
 
 ```java
 public record ResolvedGoalGraph(
     List<ResolvedGoal> goals,
     Map<String, Set<String>> dependencies,
-    Map<String, List<AlternativeProvider>> alternatives  // NEW — capability → providers
+    Map<String, List<AlternativeProvider>> alternatives,
+    ResolutionMode mode
 ) {
-    // Convenience constructor — existing call sites unchanged
+    // Convenience constructor for AUTOMATED mode — all existing call sites unchanged
     public ResolvedGoalGraph(List<ResolvedGoal> goals, Map<String, Set<String>> dependencies) {
-        this(goals, dependencies, Map.of());
+        this(goals, dependencies, Map.of(), ResolutionMode.AUTOMATED);
     }
 
     public record AlternativeProvider(
-        GoalDefinition goal, boolean viable, double cost, String reason) {}
+        GoalDefinition goal, boolean viable, double cost, int priority, String reason) {}
 }
 ```
 
 `alternatives` is empty (`Map.of()`) in AUTOMATED mode. In INTERACTIVE mode it
-contains all providers for each capability, with viability status and cost. The
-UI layer (connector setup) renders these as cards.
+contains all providers for each capability, with viability status, cost, and priority.
+The `mode` field records the resolution mode actually used — callers can verify they
+received what they asked for. The UI layer (connector setup) renders alternatives as
+cards.
 
-**Breaking change — call sites that need updating:**
-
-| Call site | Module | Change |
-|---|---|---|
-| `BackwardChainingGoalPlanner.plan()` | `goal-resolver` | Add `Map.of()` for `alternatives` |
-| `GoapGoalPlanner.plan()` | `goal-planner-goap` | Populate `alternatives` in INTERACTIVE, `Map.of()` in AUTOMATED |
-| `ResolvedGoalGraph.empty()` | `goal-api` | Add `Map.of()` for `alternatives` |
-| `ResolvedGoalGraphTest` (4 constructors) | `goal-core` test | Add `Map.of()` for `alternatives` |
-| `GoalPreFlightAdapterTest` (4 constructors) | `goal-adapter-playbook` test | Add `Map.of()` for `alternatives` |
+The 2-arg convenience constructor produces an AUTOMATED-mode graph with empty
+alternatives. All ~12 existing constructor call sites (across `BackwardChainingGoalPlanner`,
+`ResolvedGoalGraphTest`, `GoalPreFlightAdapterTest`, `ResolvedGoalGraph.empty()`)
+continue to compile unchanged. Only `GoalPlanner` implementations need the full
+4-arg constructor when producing INTERACTIVE results.
 
 ### Connector integration
 
-`connectorSetupStatus()` delegates to the goal planner with `INTERACTIVE` mode.
+**Note:** `connectorSetupStatus()` does not exist in the current codebase — this is new
+API, not an update to an existing method. Phase 5 creates this entry point in the
+connectors repo. The concrete class, method signatures, and integration points will be
+designed during Phase 5 implementation, informed by the actual connector setup architecture.
+
+The connector setup entry point delegates to the goal planner with `INTERACTIVE` mode.
 For Signal's phone number capability:
 
 ```yaml
@@ -556,11 +560,19 @@ validated first. Each phase will be tracked as a separate GitHub issue.
 ### Phase 3 — Resolution mode (deferrable)
 
 1. Add `ResolutionMode` enum and `AlternativeProvider` record to `goal-api`
-2. Add `alternatives` field to `ResolvedGoalGraph` (with 2-arg convenience constructor
-   for backward compatibility)
-3. Implement INTERACTIVE mode in `GoapGoalPlanner`
-4. Implement INTERACTIVE mode in `BackwardChainingGoalPlanner`
-5. Add tests for both planners in both modes
+2. Add `alternatives` and `mode` fields to `ResolvedGoalGraph` (with 2-arg convenience
+   constructor preserving all existing call sites)
+3. Flip `GoalPlanner` SPI: make mode-aware `plan(targetGoal, registry, state, mode)` the
+   primary abstract method; existing `plan(targetGoal, registry, state)` becomes a default
+   method delegating with `AUTOMATED`
+4. Add `GoalRequirement.Capability` handling to `GoapGoalPlanner`: `collectDeps()` calls
+   `registry.findByCapability()` and recurses into providers; each provider becomes a
+   separate `GoapAction` for A* evaluation
+5. Implement INTERACTIVE mode in `GoapGoalPlanner` (cost-based ranking with priority
+   and name tie-breaking)
+6. Implement INTERACTIVE mode in `BackwardChainingGoalPlanner` (priority-based ranking
+   with name tie-breaking)
+7. Add tests for both planners in both modes, including capability resolution scenarios
 
 ### Phase 4 — Examples and showcases (deferrable)
 
