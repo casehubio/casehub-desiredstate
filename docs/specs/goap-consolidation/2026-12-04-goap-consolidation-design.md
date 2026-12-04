@@ -262,59 +262,28 @@ backward-chaining operates on the same goal graph and cannot discover a path tha
 doesn't exist. TIMEOUT is different: the path may exist but the iteration budget
 was insufficient to find it.
 
-#### CDI injection
+#### CDI injection (Phase 3 — deferred)
 
-`EngineGoalPlanner` creates `BackwardChainingGoalPlanner` as a direct instance
-(`new BackwardChainingGoalPlanner()`). After consolidation, Phase 3 enhances
-`BackwardChainingGoalPlanner` for INTERACTIVE mode — a CDI-managed bean gets the
-enhancement, but `GoapGoalPlanner`'s privately-constructed fallback instance does not.
+`GoapGoalPlanner` creates `BackwardChainingGoalPlanner` via `new BackwardChainingGoalPlanner()`
+in Phases 1–2. This is correct for the mechanical move: the existing `EngineGoalPlanner`
+already does direct construction, and the displacement model means no
+`BackwardChainingGoalPlanner`-typed bean exists when the GOAP planner is active (the
+`@DefaultBean` producer is suppressed).
 
-**Decision:** `GoapGoalPlanner` CDI-injects the `BackwardChainingGoalPlanner` bean
-rather than constructing it directly. This ensures the fallback path receives the
-same enhancements as the primary CDI-managed instance.
+Phase 3 introduces INTERACTIVE mode on `BackwardChainingGoalPlanner`. At that point,
+the privately-constructed fallback instance in `GoapGoalPlanner` would not receive the
+enhancement. Phase 3 must redesign the wiring:
 
-**CDI wiring change required.** The current `GoalRuntimeBeans` producer:
+1. Split `GoalRuntimeBeans` producer: add a separate `@Produces @ApplicationScoped
+   BackwardChainingGoalPlanner` producer (not `@DefaultBean`, not typed as `GoalPlanner`)
+   so the concrete bean always exists regardless of displacement
+2. Change `GoapGoalPlanner` to inject `BackwardChainingGoalPlanner` by concrete type
+3. Update `GoapGoalPlannerAutoConfiguration` in Spring to inject the backward-chaining
+   planner bean
 
-```java
-@Produces @DefaultBean @ApplicationScoped
-public GoalPlanner goalPlanner() {
-    return new BackwardChainingGoalPlanner();
-}
-```
-
-produces a bean of type `GoalPlanner` (the declared return type). When
-`GoapGoalPlanner` (`@ApplicationScoped GoalPlanner`) is on classpath, `@DefaultBean`
-suppresses this producer entirely — no `BackwardChainingGoalPlanner` instance exists
-in the CDI container. An injection point of concrete type `BackwardChainingGoalPlanner`
-in `GoapGoalPlanner` would fail with an unsatisfied dependency.
-
-**Fix:** Split the producer in `GoalRuntimeBeans` to separate the concrete bean from
-the SPI displacement:
-
-```java
-@Produces @ApplicationScoped
-public BackwardChainingGoalPlanner backwardChainingPlanner() {
-    return new BackwardChainingGoalPlanner();
-}
-
-@Produces @DefaultBean @ApplicationScoped
-public GoalPlanner goalPlanner(BackwardChainingGoalPlanner backward) {
-    return backward;
-}
-```
-
-The `BackwardChainingGoalPlanner` producer is not `@DefaultBean` — it is always
-available regardless of which `GoalPlanner` implementation is active. The
-`GoalPlanner` `@DefaultBean` producer injects it rather than constructing its own
-instance, ensuring a single `BackwardChainingGoalPlanner` instance in the container.
-
-Result:
-- **Without `goal-planner-goap`:** `BackwardChainingGoalPlanner` bean exists;
-  `GoalPlanner` resolves to it via `@DefaultBean` producer
-- **With `goal-planner-goap`:** `BackwardChainingGoalPlanner` bean exists;
-  `GoalPlanner` resolves to `GoapGoalPlanner` (displaces `@DefaultBean`);
-  `GoapGoalPlanner` injects `BackwardChainingGoalPlanner` by concrete type for
-  fallback and TIMEOUT recovery
+This wiring change is deferred to Phase 3 because it only matters when INTERACTIVE
+mode is added. Premixing it into Phase 1 would contradict D6's no-arg construction
+(`new GoapGoalPlanner()`) and the existing bean displacement model.
 
 **Jackson dependency extraction:** `GoapWorldState.openWorld(com.fasterxml.jackson.databind.JsonNode)`
 is an engine-specific factory method used exclusively by engine classes (`GoapDecompositionStrategy`,
@@ -326,9 +295,28 @@ and all other methods move unchanged.
 
 **CaseDefinition decoupling:** `CaseDefinition.goapActions` (engine-api) directly uses
 `List<GoapAction>`. Since `GoapAction` moves to desiredstate, this field must be decoupled
-before removal. The YAML mapper converts the `actions:` block into a CaseDefinition-specific
-type (e.g., `CaseGoapActionSpec`) in engine-api. The planning module converts
-`CaseGoapActionSpec` → `GoapAction` where it already has the desiredstate GOAP dependency.
+before removal. This is one of the more complex pre-move tasks — it touches the builder,
+the annotation processor chain, the JSON schema, and multiple test files.
+
+**Blast radius** (49 references across engine):
+
+| Category | Files | What changes |
+|---|---|---|
+| `CaseDefinition` field + builder | `CaseDefinition.java` (field:226, getter:749, setter:752, Builder field:892, Builder.goapActions():1329, Builder.goapAction():1335, build():1442) | Field type changes from `List<GoapAction>` to `List<CaseGoapActionSpec>` |
+| Annotation runtime | `CaseDescriptor.java:34`, `CaseDefinitionRecorder.java` (5 refs: 225, 228, 243, 273, 283) | `GoapActionDescriptor` → `CaseGoapActionSpec` conversion replaces `GoapActionDescriptor` → `GoapAction` conversion |
+| Annotation deployment | `EngineAnnotationsProcessor.java` (8 refs: 178, 225, 371, 372, 380, 381, 441, 536) | Processor builds `CaseGoapActionSpec` instead of `GoapActionDescriptor` where it touches GOAP actions |
+| JSON schema (generated) | `CaseDefinitionSpec.java` | Regenerated from updated JSON schema definition — field type changes automatically |
+| Integration tests | `GoapEmptyPlanIntegrationTest`, `GoapCostOrderingIntegrationTest`, `GoapRerouteIntegrationTest`, `GoapGuardIntegrationTest`, `GoapStrategyIntegrationTest`, `AdaptiveStrategyIntegrationTest`, `EventLogMetadataValidationIntegrationTest` (3 refs), `ExpectedEffectResolverTest` (2 refs) | `.goapActions(List.of(...))` calls change from `GoapAction` to `CaseGoapActionSpec` |
+| Other tests | `CaseDefinitionYamlMapperGoapTest`, `SpecExpansionTest` | YAML mapping and schema validation tests update to `CaseGoapActionSpec` |
+| Example | `GoapContractReviewCase.java` | DSL example updates to `CaseGoapActionSpec` builder |
+
+**Conversion chain:** `EngineAnnotationsProcessor` → `CaseGoapActionSpec` (annotation
+processing) or YAML mapper → `CaseGoapActionSpec` (YAML parsing). The planning module
+converts `CaseGoapActionSpec` → `GoapAction` at planning time, where it already has the
+desiredstate GOAP dependency. `GoapActionDescriptor` in `annotations/runtime` may be
+retained as-is (it describes annotation metadata, not the GOAP type) — the recorder
+converts `GoapActionDescriptor` → `CaseGoapActionSpec` → builder, and the planning
+module converts `CaseGoapActionSpec` → `GoapAction`.
 
 ### Test files — portable (move to desiredstate)
 
@@ -584,7 +572,9 @@ capability), and returns both as alternatives. The UI renders them as cards.
 ### Phase 1 — Module creation and code move
 
 1. Extract `GoapWorldState.openWorld(JsonNode)` to engine-side `GoapWorldStateFactory`
-2. Decouple `CaseDefinition.goapActions` from `GoapAction` type
+2. Decouple `CaseDefinition.goapActions` from `GoapAction` type (complex — touches
+   CaseDefinition builder, annotation processors, JSON schema, ~12 test files; see
+   §CaseDefinition decoupling blast radius)
 3. Create `goal/planner-goap` module with pom.xml (deps: `goal-api`, `goal-resolver`)
 4. Move 6 source classes with package rename
 5. Move `EngineGoalPlanner` → `GoapGoalPlanner` with rename
