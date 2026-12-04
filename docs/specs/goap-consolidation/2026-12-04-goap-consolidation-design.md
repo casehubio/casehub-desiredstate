@@ -22,13 +22,16 @@ because that surface forces them to think in world-state transitions rather than
 goals and capabilities.
 
 Moving GOAP+ into desiredstate:
-- Gives the planner access to live state evaluation, capability resolution, and the
-  full goal graph
+- Eliminates the artificial engine dependency — GOAP+ has zero engine coupling, and
+  the boundary forces adapter gymnastics without providing any isolation benefit
+- Enables desiredstate components (connectors, reconciliation) to use GOAP planning
+  without depending on engine — currently impossible without a dependency cycle
 - Makes engine a pure downstream consumer — one-way dependency for goals
 - Eliminates the adapter gymnastics that the 11-issue Adaptive Planning Intelligence
   epic (engine research doc, 2026-08-18) was designed to build bridges for
-- Enables resolution mode (automated vs interactive) — the same goal graph serves
-  both engine's cost-optimised planning and connector setup's user-facing choices
+- Enables future resolution mode (automated vs interactive) — the same goal graph
+  could serve both engine's cost-optimised planning and connector setup's user-facing
+  choices (see Phase 3, deferrable)
 
 ### Embabel comparison
 
@@ -65,6 +68,36 @@ existing `goal-core`, `goal-resolver`, `goal-api`.
 **Rationale:** Consistent with the existing `goal/` module family. The GOAP planner is
 a peer of BackwardChainingGoalPlanner, not a subordinate. Separate module keeps
 dependencies clean — consumers that only need backward-chaining don't pull in GOAP.
+
+**Supersedes parent spec D9 and dep-cycle spec principle 2.** The parent spec
+(`2026-11-30-goal-playbook-unification-design.md`) D9 placed the engine-goal-adapter
+in the engine repo to preserve the tier boundary. The dep-cycle resolution spec
+(`2026-12-02-dep-cycle-resolution-design.md`) established principle 2: "Engine provides
+enhanced implementations via classpath activation. Bridges belong in engine."
+
+This spec supersedes both. The GOAP planner is not a bridge — it is a pure A* algorithm
+with zero engine coupling. After consolidation, `GoapGoalPlanner` is a first-class
+`GoalPlanner` implementation in desiredstate, a peer of `BackwardChainingGoalPlanner`,
+not an engine bridge reaching into desiredstate. The dep-cycle spec's principle 2 was
+correct for genuine bridges (code that adapts between engine and desiredstate
+abstractions, like `CaseTransitionExecutor`). It does not apply to planner
+implementations that depend entirely on desiredstate types.
+
+The tier boundary is preserved in the correct direction: desiredstate never depends on
+engine; engine depends on desiredstate's goal SPI.
+
+**Maven dependencies for `goal-planner-goap`:**
+
+| Dependency | Scope | Why |
+|---|---|---|
+| `casehub-desiredstate-goal-api` | compile | GoalPlanner SPI, GoalDefinition, GoalRegistry, ResolvedGoalGraph |
+| `casehub-desiredstate-goal-resolver` | compile | BackwardChainingGoalPlanner used as fallback for goals without GOAP annotations |
+| `quarkus-arc` | provided | `@ApplicationScoped` for Quarkus CDI discovery |
+
+The `goal-resolver` dependency makes `goal-planner-goap` a superset that wraps the
+backward-chaining planner. This is intentional — `GoapGoalPlanner.plan()` delegates to
+`BackwardChainingGoalPlanner` for goals without GOAP metadata, so the GOAP module is a
+drop-in replacement that gracefully degrades.
 
 ### D2: Resolution mode
 
@@ -128,21 +161,120 @@ desiredstate goals.
 show how engine benefits from the consolidated goal system. Each repo demonstrates its
 own value proposition.
 
+### D6: Dual-framework wiring (Quarkus + Spring)
+
+**Choice:** Follow the existing dual-framework pattern. Quarkus CDI uses
+`@ApplicationScoped` on `GoapGoalPlanner` to displace the `@DefaultBean`
+producer in `GoalRuntimeBeans`. Spring uses a companion
+`goal/planner-goap-spring/` module with `@AutoConfiguration`.
+
+**Spring auto-config class:**
+
+```java
+@AutoConfiguration
+@AutoConfigureBefore(GoalAutoConfiguration.class)
+public class GoapGoalPlannerAutoConfiguration {
+    @Bean
+    @ConditionalOnClass(name = "io.casehub.desiredstate.goal.planner.goap.GoapGoalPlanner")
+    public GoalPlanner goalPlanner() {
+        return new GoapGoalPlanner();
+    }
+}
+```
+
+This mirrors the existing `goal/runtime-spring/GoalAutoConfiguration` pattern
+where `@ConditionalOnMissingBean` on the default producer yields to any
+explicit `GoalPlanner` bean. The `@AutoConfigureBefore` ensures the GOAP bean
+is registered before `GoalAutoConfiguration`'s `@ConditionalOnMissingBean`
+check runs.
+
+**Rationale:** `@ApplicationScoped` works for Quarkus via bean discovery —
+the GOAP planner displaces the `@DefaultBean` producer. Spring ignores Jakarta
+CDI annotations entirely; without an auto-config class, Spring apps that add
+`goal-planner-goap` to the classpath still get `BackwardChainingGoalPlanner`.
+This would silently break the classpath-activation contract.
+
 ## What moves
 
 ### Source files (engine → desiredstate `goal-planner-goap`)
 
 | Engine source | New location | Changes |
 |---------------|-------------|---------|
-| `api/.../plan/goap/GoapPlanner.java` | `goal/planner-goap/src/main/.../goap/GoapPlanner.java` | Package rename |
+| `api/.../plan/goap/GoapPlanner.java` | `goal/planner-goap/src/main/.../goap/GoapPlanner.java` | Package rename; return `PlanResult` instead of `List<GoapAction>` (see §GoapPlanner result type) |
 | `api/.../plan/goap/GoapAction.java` | Same module | Package rename |
-| `api/.../plan/goap/GoapWorldState.java` | Same module | Package rename |
+| `api/.../plan/goap/GoapWorldState.java` | Same module | Package rename; remove `openWorld(JsonNode)` (see §openWorld extraction) |
 | `api/.../plan/goap/Condition.java` | Same module | Package rename |
 | `api/.../plan/goap/CostFunction.java` | Same module | Package rename |
 | `api/.../plan/goap/PlannerConfig.java` | Same module | Package rename |
-| `goal-adapter/.../EngineGoalPlanner.java` | Same module, renamed `GoapGoalPlanner` | Package rename, class rename, remove engine package prefix |
+| `goal-adapter/.../EngineGoalPlanner.java` | Same module, renamed `GoapGoalPlanner` | Package rename, class rename, remove engine package prefix; CDI-inject fallback planner (see §CDI injection) |
 
 New package: `io.casehub.desiredstate.goal.planner.goap`
+
+#### openWorld extraction
+
+`GoapWorldState.openWorld(com.fasterxml.jackson.databind.JsonNode)` converts engine's
+working-layer `JsonNode` into a `GoapWorldState`. This is engine-specific conversion
+logic — it iterates `fieldNames()`, checks `isNull()`/`isBoolean()`, and converts to
+`Condition` values. Moving it to foundation-tier `goal-planner-goap` would couple that
+module to `jackson-databind` solely to serve three engine callers.
+
+**Decision:** Remove `openWorld(JsonNode)` from `GoapWorldState`. Add a static factory
+`GoapWorldStateFactory.fromJsonNode(JsonNode)` in engine's planning module. The three
+callers — `ExpectationValidator`, `GoapDecompositionStrategy`, `GoapRepairStrategy` —
+update to call the engine-local factory. `GoapWorldState` moves as a pure data structure
+with `closedWorld()`, `with()`, and the record constructor.
+
+#### GoapPlanner result type
+
+`GoapPlanner.plan()` currently returns `List<GoapAction>` — an empty list in three
+indistinguishable cases: goal already satisfied (success), max iterations exceeded
+(timeout), and search space exhausted (infeasible). After consolidation, more consumers
+call the GOAP planner, making silent failure more dangerous.
+
+**Decision:** Replace `List<GoapAction>` with a richer result type:
+
+```java
+public record PlanResult(List<GoapAction> actions, PlanOutcome outcome, int iterations) {
+    public enum PlanOutcome { SATISFIED, PLANNED, TIMEOUT, INFEASIBLE }
+
+    public boolean succeeded() { return outcome == SATISFIED || outcome == PLANNED; }
+}
+```
+
+- `SATISFIED`: goal conditions already met, no actions needed
+- `PLANNED`: found a plan, `actions` is non-empty
+- `TIMEOUT`: exceeded `PlannerConfig.maxIterations`, log a warning with the goal conditions
+  and iteration count
+- `INFEASIBLE`: search space exhausted, no path exists
+
+`GoapGoalPlanner` checks `outcome` and handles failure (log warning, fall back to
+backward-chaining, or propagate as `GoalPlanningException`) rather than silently
+constructing an incomplete `ResolvedGoalGraph`.
+
+#### CDI injection
+
+`EngineGoalPlanner` creates `BackwardChainingGoalPlanner` as a direct instance
+(`new BackwardChainingGoalPlanner()`). After consolidation, Phase 3 enhances
+`BackwardChainingGoalPlanner` for INTERACTIVE mode — a CDI-managed bean gets the
+enhancement, but `GoapGoalPlanner`'s privately-constructed fallback instance does not.
+
+**Decision:** `GoapGoalPlanner` CDI-injects the `BackwardChainingGoalPlanner` bean
+rather than constructing it directly. This ensures the fallback path receives the
+same enhancements as the primary CDI-managed instance.
+
+**Jackson dependency extraction:** `GoapWorldState.openWorld(com.fasterxml.jackson.databind.JsonNode)`
+is an engine-specific factory method used exclusively by engine classes (`GoapDecompositionStrategy`,
+`GoapRepairStrategy`, `ExpectationValidator`). Before moving `GoapWorldState`, this method is
+removed and replaced with a static utility in engine (e.g.,
+`GoapWorldStateFactory.fromJsonNode(JsonNode)` in `planning-core/`). This keeps
+`jackson-databind` out of the GOAP module. The `closedWorld(Map<String, Boolean>)` factory
+and all other methods move unchanged.
+
+**CaseDefinition decoupling:** `CaseDefinition.goapActions` (engine-api) directly uses
+`List<GoapAction>`. Since `GoapAction` moves to desiredstate, this field must be decoupled
+before removal. The YAML mapper converts the `actions:` block into a CaseDefinition-specific
+type (e.g., `CaseGoapActionSpec`) in engine-api. The planning module converts
+`CaseGoapActionSpec` → `GoapAction` where it already has the desiredstate GOAP dependency.
 
 ### Test files — portable (move to desiredstate)
 
@@ -172,6 +304,12 @@ New package: `io.casehub.desiredstate.goal.planner.goap`
 | 17 | `GoapDecompositionStrategyTest` | Decomposition pipeline | Show GOAP using resolved goal graph |
 | 18 | `GoapAnnotatedCaseTest` | Annotation scanning | Show annotation → GoalDefinition → GOAP pipeline |
 
+**Scope note:** The "Showcase opportunity" column describes aspirational enhancements
+enabled by the consolidation, not committed deliverables. Phase 4 step 5 ("Expand
+engine integration tests to demonstrate consolidation benefits") is best-effort scope —
+the consolidation itself (Phases 1–3) is the deliverable. Showcase expansions will be
+tracked as separate GitHub issues during implementation.
+
 ### Examples
 
 **New desiredstate examples:**
@@ -198,6 +336,7 @@ These implement engine SPIs and bridge to GOAP types. They change dependency fro
 
 - `GoapDecompositionStrategy` — wires GOAP as a `DecompositionStrategy`
 - `GoapPlanningStrategy` — wires GOAP for dispatch-time planning
+- `AdaptivePlanningStrategy` — extends `GoapPlanningStrategy` with execution tracking and replan limits
 - `GoapCostEnricher` — enriches GOAP costs from CBR traces
 - `GoapRepairStrategy` — uses GOAP for plan repair
 
@@ -216,12 +355,20 @@ Execution concern, not planning concern.
 
 ## Engine cleanup
 
-1. Remove `engine/api/src/main/java/io/casehub/engine/plan/goap/` package (6 classes)
-2. Remove `engine/goal-adapter/` module entirely
-3. Remove `engine/api/src/test/java/io/casehub/engine/plan/goap/` package (5 test classes)
-4. Add `casehub-desiredstate-goal-planner-goap` dependency to `engine/planning/pom.xml`
-5. Update imports in 4 planning module source files + 9 planning test files
-6. Update `engine/pom.xml` to remove `goal-adapter` from `<modules>`
+1. Decouple `CaseDefinition.goapActions` from `GoapAction` (see Jackson dependency extraction above)
+2. Extract `GoapWorldState.openWorld(JsonNode)` to engine-side `GoapWorldStateFactory`
+3. Remove `engine/api/src/main/java/io/casehub/engine/plan/goap/` package (6 classes)
+4. Remove `engine/goal-adapter/` module entirely
+5. Remove `engine/api/src/test/java/io/casehub/engine/plan/goap/` package (5 test classes)
+6. Add `casehub-desiredstate-goal-planner-goap` dependency to `engine/planning-core/pom.xml`
+   (5 source files: `GoapDecompositionStrategy`, `GoapPlanningStrategy`,
+   `AdaptivePlanningStrategy`, `GoapCostEnricher`, `GoapRepairStrategy`)
+   and to `engine/planning/pom.xml` (test-scope, for 10 test files)
+7. Update GOAP imports in 5 planning-core source files and 10 planning test files
+   from `io.casehub.engine.plan.goap` to `io.casehub.desiredstate.goal.planner.goap`
+8. Update `ExpectationValidator` in `runtime-core/` (uses `GoapWorldState` and `Condition`)
+9. Update `CaseDefinitionYamlMapperGoapTest` in `api/` test (uses `GoapAction`)
+10. Update `engine/pom.xml` to remove `goal-adapter` from `<modules>`
 
 ## New capability: Resolution mode
 
@@ -234,14 +381,25 @@ public enum ResolutionMode {
 }
 ```
 
-`GoalPlanner.plan()` gains an overload:
+`GoalPlanner` SPI — the mode-aware method becomes the primary abstract method:
 
 ```java
-ResolvedGoalGraph plan(String targetGoal, GoalRegistry registry,
-    GoalStateEvaluator state, ResolutionMode mode);
+public interface GoalPlanner {
+    default ResolvedGoalGraph plan(String targetGoal, GoalRegistry registry,
+        GoalStateEvaluator state) {
+        return plan(targetGoal, registry, state, ResolutionMode.AUTOMATED);
+    }
+
+    ResolvedGoalGraph plan(String targetGoal, GoalRegistry registry,
+        GoalStateEvaluator state, ResolutionMode mode);
+}
 ```
 
-Default implementation delegates to existing `plan()` with `AUTOMATED` semantics.
+The mode-aware `plan()` is abstract — every `GoalPlanner` implementation must handle
+`ResolutionMode` explicitly. The 3-arg convenience method delegates with `AUTOMATED`,
+preserving source compatibility for existing callers. This prevents silent degradation:
+an implementation cannot ignore the mode parameter because it must implement the 4-arg
+method to compile.
 
 ### AUTOMATED mode (default)
 
@@ -252,10 +410,52 @@ cheapest viable path. BackwardChainingGoalPlanner selects highest-priority provi
 
 For each capability requirement where multiple goals provide it:
 1. Evaluate viability of each provider (check `@requires` via GoalStateEvaluator)
-2. Rank by cost (if GOAP metadata present) or priority (if not)
+2. Rank by cost or priority (see ranking order below)
 3. Return all viable providers in `ResolvedGoalGraph.alternatives`
 
-`ResolvedGoalGraph` gains:
+#### Capability resolution in GoapGoalPlanner
+
+The existing `EngineGoalPlanner.collectDeps()` and `toGoapAction()` only handle
+`GoalRequirement.Named` — `GoalRequirement.Capability` requirements are silently
+skipped. `BackwardChainingGoalPlanner` already handles both via `resolveCapability()`.
+The consolidation must close this gap: `GoapGoalPlanner` must handle `Capability`
+requirements to support the motivating Signal connector example.
+
+Design for capability resolution in the GOAP planner:
+- `collectDeps()` handles `GoalRequirement.Capability` by calling
+  `registry.findByCapability()`, filtering by sub-capability if present, and
+  recursing into each provider's requirements
+- Each provider goal becomes a separate `GoapAction` in the action set
+- The A* planner evaluates all providers simultaneously and finds the globally
+  optimal combination — this is the core advantage over `BackwardChainingGoalPlanner`,
+  which greedily selects one provider
+- For INTERACTIVE mode, all viable providers are reported in `alternatives`
+  regardless of which one the A* planner selected
+
+#### Ranking order
+
+**`GoapGoalPlanner` INTERACTIVE ranking:**
+1. Viable providers first (viable=true before viable=false)
+2. Cost ascending (from GOAP `#@cost(N)` metadata; default 1.0 when absent)
+3. Priority descending (from `GoalDefinition.priority`; higher = more preferred)
+4. Name ascending (alphabetical tie-breaker for determinism)
+
+**`BackwardChainingGoalPlanner` INTERACTIVE ranking:**
+1. Viable providers first
+2. Priority descending (`GoalDefinition.priority` — higher = more preferred;
+   `InMemoryGoalRegistry.findByCapability()` already sorts by priority descending)
+3. Name ascending
+
+`AlternativeProvider.cost` is populated from GOAP `#@cost(N)` metadata when present,
+or defaults to `1.0` when absent. `AlternativeProvider.priority` comes directly from
+`GoalDefinition.priority`. Callers receive both values and can decide their own
+display order if needed.
+
+**Note:** `BackwardChainingGoalPlanner` does not read GOAP cost metadata. This
+preserves the parent spec's guarantee that `goal-resolver` ignores GOAP fields
+(cost, effects). Cost-based ranking in INTERACTIVE mode requires `GoapGoalPlanner`.
+
+`ResolvedGoalGraph` gains a third field (Phase 3 — deferrable):
 
 ```java
 public record ResolvedGoalGraph(
@@ -263,14 +463,29 @@ public record ResolvedGoalGraph(
     Map<String, Set<String>> dependencies,
     Map<String, List<AlternativeProvider>> alternatives  // NEW — capability → providers
 ) {
+    // Convenience constructor — existing call sites unchanged
+    public ResolvedGoalGraph(List<ResolvedGoal> goals, Map<String, Set<String>> dependencies) {
+        this(goals, dependencies, Map.of());
+    }
+
     public record AlternativeProvider(
         GoalDefinition goal, boolean viable, double cost, String reason) {}
 }
 ```
 
-`alternatives` is empty in AUTOMATED mode. In INTERACTIVE mode it contains all
-providers for each capability, with viability status and cost. The UI layer
-(connector setup) renders these as cards.
+`alternatives` is empty (`Map.of()`) in AUTOMATED mode. In INTERACTIVE mode it
+contains all providers for each capability, with viability status and cost. The
+UI layer (connector setup) renders these as cards.
+
+**Breaking change — call sites that need updating:**
+
+| Call site | Module | Change |
+|---|---|---|
+| `BackwardChainingGoalPlanner.plan()` | `goal-resolver` | Add `Map.of()` for `alternatives` |
+| `GoapGoalPlanner.plan()` | `goal-planner-goap` | Populate `alternatives` in INTERACTIVE, `Map.of()` in AUTOMATED |
+| `ResolvedGoalGraph.empty()` | `goal-api` | Add `Map.of()` for `alternatives` |
+| `ResolvedGoalGraphTest` (4 constructors) | `goal-core` test | Add `Map.of()` for `alternatives` |
+| `GoalPreFlightAdapterTest` (4 constructors) | `goal-adapter-playbook` test | Add `Map.of()` for `alternatives` |
 
 ### Connector integration
 
@@ -310,11 +525,13 @@ capability), and returns both as alternatives. The UI renders them as cards.
 
 ### Phase 1 — Module creation and code move
 
-1. Create `goal/planner-goap` module with pom.xml
-2. Move 6 source classes with package rename
-3. Move `EngineGoalPlanner` → `GoapGoalPlanner` with rename
-4. Move 8 portable test files
-5. Verify desiredstate builds and tests pass
+1. Extract `GoapWorldState.openWorld(JsonNode)` to engine-side `GoapWorldStateFactory`
+2. Decouple `CaseDefinition.goapActions` from `GoapAction` type
+3. Create `goal/planner-goap` module with pom.xml (deps: `goal-api`, `goal-resolver`)
+4. Move 6 source classes with package rename
+5. Move `EngineGoalPlanner` → `GoapGoalPlanner` with rename
+6. Move 8 portable test files
+7. Verify desiredstate builds and tests pass
 
 ### Phase 2 — Engine cleanup
 
@@ -323,14 +540,29 @@ capability), and returns both as alternatives. The UI renders them as cards.
 3. Update imports in engine planning source and test files
 4. Verify engine builds and tests pass
 
-### Phase 3 — Resolution mode
+### Phase 2b — Spring auto-configuration
 
-1. Add `ResolutionMode` enum and `AlternativeProvider` record
-2. Implement INTERACTIVE mode in `GoapGoalPlanner`
-3. Implement INTERACTIVE mode in `BackwardChainingGoalPlanner`
-4. Add tests for both planners in both modes
+1. Create `goal/planner-goap-spring/` module with `GoapGoalPlannerAutoConfiguration`
+2. Add Spring Boot auto-configuration entry (`META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports`)
+3. Verify Spring-based app gets `GoapGoalPlanner` when `goal-planner-goap-spring` is on classpath
 
-### Phase 4 — Examples and showcases
+---
+
+**Phases 3–5 are deferrable.** They depend on the consolidation (Phases 1–2) but
+can be implemented as follow-up work without blocking the code move. Resolution
+mode is an API design that benefits from the consolidation being complete and
+validated first. Each phase will be tracked as a separate GitHub issue.
+
+### Phase 3 — Resolution mode (deferrable)
+
+1. Add `ResolutionMode` enum and `AlternativeProvider` record to `goal-api`
+2. Add `alternatives` field to `ResolvedGoalGraph` (with 2-arg convenience constructor
+   for backward compatibility)
+3. Implement INTERACTIVE mode in `GoapGoalPlanner`
+4. Implement INTERACTIVE mode in `BackwardChainingGoalPlanner`
+5. Add tests for both planners in both modes
+
+### Phase 4 — Examples and showcases (deferrable)
 
 1. Create desiredstate `examples/goal-goap/` (pure GOAP+ resolution)
 2. Create desiredstate `examples/goal-interactive/` (resolution mode demo)
@@ -338,9 +570,10 @@ capability), and returns both as alternatives. The UI renders them as cards.
 4. Rework engine `examples/goap-dsl/` as engine-as-consumer
 5. Expand engine integration tests to demonstrate consolidation benefits
 
-### Phase 5 — Connector integration
+### Phase 5 — Connector integration (deferrable)
 
-1. Update `connectorSetupStatus()` to delegate to goal planner with INTERACTIVE mode
+1. Create `connectorSetupStatus()` method in the connectors repo — new method that
+   delegates to the goal planner with INTERACTIVE mode to discover and rank setup options
 2. Rewrite Signal goal YAMLs as multiple-providers-per-capability pattern
 3. Update setup UI to render AlternativeProvider cards
 
@@ -350,14 +583,18 @@ capability), and returns both as alternatives. The UI renders them as cards.
 platform
   ↑
 desiredstate (goal model + GOAP+ planner + backward-chaining planner)
-  ↑
-engine (case lifecycle, planning module uses desiredstate's planner)
-  ↑
-connectors (connector setup uses desiredstate's planner in INTERACTIVE mode)
+  ↑              ↑
+engine         connectors
+(case lifecycle,  (connector setup uses
+ planning module   desiredstate's planner
+ uses desiredstate's  in INTERACTIVE mode)
+ planner)
 ```
 
-One-way dependency. No cycles. Engine and connectors are both consumers of
-desiredstate's goal system.
+One-way dependency, fan-out. No cycles. Engine and connectors are both direct
+consumers of desiredstate's goal system — connectors bypass engine entirely for
+goals, depending on `goal-core` + `goal-adapter-playbook` (as defined in the
+parent spec).
 
 ## References
 
@@ -368,5 +605,8 @@ desiredstate's goal system.
 - `casehubio/casehub-desiredstate#249` — parent issue (unified goal/playbook model)
 - `casehubio/engine#1420` — dependency cycle between engine goal-adapter and
   desiredstate engine-adapter (resolved, motivated this consolidation)
+- `desiredstate/docs/specs/issue-1420-dep-cycle-goal-adapter/2026-12-02-dep-cycle-resolution-design.md` —
+  dep-cycle resolution spec; design principle 2 ("Bridges belong in engine") is
+  superseded by D1 of this spec for planner implementations (see D1 rationale)
 - Embabel agent framework — github.com/embabel/embabel-agent — Rod Johnson's GOAP
   framework, benchmarked in the Adaptive Planning Intelligence research doc
