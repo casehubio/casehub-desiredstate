@@ -3,15 +3,17 @@ package io.casehub.desiredstate.goal.runtime;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalPlanner;
 import io.casehub.desiredstate.goal.GoalRegistry;
+import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
+import io.casehub.desiredstate.goal.InMemoryGoalResolutionStore;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
 import io.casehub.desiredstate.goal.resolver.GoalResolver;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
-import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.core.playbook.PlaybookCapabilities;
 import io.casehub.yaml.core.playbook.PlaybookSchemaDescriptor;
 import io.casehub.yaml.core.playbook.PlaybookSchemaRegistry;
+import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.plugin.api.PluginRegistry;
 import io.casehub.yaml.plugin.api.ServiceRegistry;
 import io.quarkus.arc.DefaultBean;
@@ -51,6 +53,14 @@ public class GoalRuntimeBeans {
                                                  ServiceRegistry serviceRegistry) {
         return new ConditionProbeEvaluator(pluginRegistry, serviceRegistry);
     }
+
+    @Produces
+    @DefaultBean
+    @ApplicationScoped
+    public GoalResolutionStore goalResolutionStore() {
+        return new InMemoryGoalResolutionStore();
+    }
+
 
     void onStartup(@Observes io.quarkus.runtime.StartupEvent event,
                    GoalRegistry registry,
