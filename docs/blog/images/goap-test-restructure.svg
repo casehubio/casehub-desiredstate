@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 420" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#666"/>
+    </marker>
+  </defs>
+
+  <style>
+    .title { font-size: 14px; font-weight: 600; fill: #1a1a2e; }
+    .label { font-size: 11px; fill: #333; }
+    .sublabel { font-size: 10px; fill: #666; }
+    .old { fill: #fce4ec; stroke: #c62828; stroke-width: 1.5; rx: 6; }
+    .new { fill: #e8f5e9; stroke: #2e7d32; stroke-width: 1.5; rx: 6; }
+    .domain { font-size: 9px; fill: #2e7d32; font-style: italic; }
+    .arrow-label { font-size: 10px; fill: #666; font-style: italic; }
+  </style>
+
+  <!-- Title -->
+  <text x="380" y="24" text-anchor="middle" class="title">GOAP Test Restructure: Class-per-Type → Themed Learning Suites</text>
+
+  <!-- Before column -->
+  <text x="140" y="55" text-anchor="middle" class="label" font-weight="600" fill="#c62828">Before (by class under test)</text>
+
+  <rect x="30" y="68" width="220" height="32" class="old"/>
+  <text x="140" y="88" text-anchor="middle" class="label">ConditionTest (2)</text>
+
+  <rect x="30" y="108" width="220" height="32" class="old"/>
+  <text x="140" y="128" text-anchor="middle" class="label">GoapWorldStateTest (8)</text>
+
+  <rect x="30" y="148" width="220" height="32" class="old"/>
+  <text x="140" y="168" text-anchor="middle" class="label">GoapActionTest (13)</text>
+
+  <rect x="30" y="188" width="220" height="32" class="old"/>
+  <text x="140" y="208" text-anchor="middle" class="label">GoapPlannerTest (14)</text>
+
+  <rect x="30" y="228" width="220" height="32" class="old"/>
+  <text x="140" y="248" text-anchor="middle" class="label">PlannerConfigTest (3)</text>
+
+  <!-- Arrow column -->
+  <line x1="260" y1="84" x2="490" y2="100" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+  <line x1="260" y1="124" x2="490" y2="100" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+
+  <line x1="260" y1="164" x2="490" y2="170" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+
+  <line x1="260" y1="204" x2="490" y2="240" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+  <line x1="260" y1="204" x2="490" y2="310" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+  <line x1="260" y1="204" x2="490" y2="380" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+
+  <line x1="260" y1="244" x2="490" y2="380" stroke="#666" stroke-width="1" marker-end="url(#arrow)" stroke-dasharray="4,3"/>
+
+  <!-- After column -->
+  <text x="610" y="55" text-anchor="middle" class="label" font-weight="600" fill="#2e7d32">After (by learning theme)</text>
+
+  <rect x="500" y="74" width="230" height="44" class="new"/>
+  <text x="615" y="92" text-anchor="middle" class="label">WorldStateAndConditionsTest (10)</text>
+  <text x="615" y="106" text-anchor="middle" class="domain">🍳 kitchen preparation</text>
+
+  <rect x="500" y="144" width="230" height="44" class="new"/>
+  <text x="615" y="162" text-anchor="middle" class="label">ActionMechanicsTest (13)</text>
+  <text x="615" y="176" text-anchor="middle" class="domain">🍳 kitchen cooking</text>
+
+  <rect x="500" y="214" width="230" height="44" class="new"/>
+  <text x="615" y="232" text-anchor="middle" class="label">PlanningFundamentalsTest (7)</text>
+  <text x="615" y="246" text-anchor="middle" class="domain">🔧 build pipeline</text>
+
+  <rect x="500" y="284" width="230" height="44" class="new"/>
+  <text x="615" y="302" text-anchor="middle" class="label">PlanOptimisationTest (5)</text>
+  <text x="615" y="316" text-anchor="middle" class="domain">✈️ travel planning</text>
+
+  <rect x="500" y="354" width="230" height="44" class="new"/>
+  <text x="615" y="372" text-anchor="middle" class="label">PlannerConfigurationTest (5)</text>
+  <text x="615" y="386" text-anchor="middle" class="domain">🚀 deployment safety</text>
+
+  <!-- Summary -->
+  <text x="380" y="416" text-anchor="middle" class="sublabel">40 tests • 0 coverage change • abstract names → relatable domains</text>
+</svg>

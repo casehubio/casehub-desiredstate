@@ -9,3 +9,4 @@
 | [2026-12-01-mdp02-the-audit-that-caught-the-consolidation.md](2026-12-01-mdp02-the-audit-that-caught-the-consolidation.md) | 2026-12-01 | Branch audit catches consolidation branch leaving its own duplication patterns behind |
 | [2026-12-01-mdp06-the-annotations-nobody-could-see.md](2026-12-01-mdp06-the-annotations-nobody-could-see.md) | 2026-12-01 | Platform had a live #@ annotation system with no desiredstate consumers — extractSection() and DomainAnnotationHandler SPI fix that |
 | [2026-12-01-mdp07-the-chain-nobody-traced.md](2026-12-01-mdp07-the-chain-nobody-traced.md) | 2026-12-01 | Four-batch annotation implementation, the deferral that exposed missing architecture, and two wiring gaps the review caught |
+| [2026-12-05-mdp01-tests-that-teach.md](2026-12-05-mdp01-tests-that-teach.md) | 2026-12-05 | Restructured 40 GOAP planner tests from class-per-type into themed learning suites with relatable domains |
