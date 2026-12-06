@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#475569" stroke-width="1.2"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="420" fill="#fafaf9" rx="8"/>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">GoalResolutionStore — planner integration</text>
+
+  <!-- GoalResolver box -->
+  <rect x="220" y="50" width="280" height="180" rx="6" fill="#f8fafc" stroke="#94a3b8" stroke-width="1.2"/>
+  <text x="360" y="70" text-anchor="middle" font-weight="600" fill="#334155">GoalResolver</text>
+
+  <!-- resolveCapability -->
+  <rect x="240" y="85" width="240" height="55" rx="4" fill="#e0f2fe" stroke="#38bdf8" stroke-width="1"/>
+  <text x="360" y="103" text-anchor="middle" font-weight="500" fill="#0369a1">resolveCapability()</text>
+  <text x="360" y="118" text-anchor="middle" font-size="11" fill="#475569">1. check store → 2. satisfied → 3. priority</text>
+  <text x="360" y="131" text-anchor="middle" font-size="10" fill="#64748b" font-style="italic">backward chaining path</text>
+
+  <!-- toGoapActionWithBias -->
+  <rect x="240" y="150" width="240" height="55" rx="4" fill="#fce7f3" stroke="#f472b6" stroke-width="1"/>
+  <text x="360" y="168" text-anchor="middle" font-weight="500" fill="#be185d">toGoapActionWithBias()</text>
+  <text x="360" y="183" text-anchor="middle" font-size="11" fill="#475569">resolved goal → cost × 0.1</text>
+  <text x="360" y="196" text-anchor="middle" font-size="10" fill="#64748b" font-style="italic">GOAP A* path</text>
+
+  <!-- GoalResolutionStore SPI box -->
+  <rect x="40" y="100" width="150" height="90" rx="6" fill="#f0fdf4" stroke="#4ade80" stroke-width="1.2"/>
+  <text x="115" y="122" text-anchor="middle" font-weight="600" fill="#166534" font-size="12">GoalResolution</text>
+  <text x="115" y="137" text-anchor="middle" font-weight="600" fill="#166534" font-size="12">Store</text>
+  <text x="115" y="158" text-anchor="middle" font-size="11" fill="#475569">store()</text>
+  <text x="115" y="172" text-anchor="middle" font-size="11" fill="#475569">resolve()</text>
+  <text x="115" y="186" text-anchor="middle" font-size="11" fill="#475569">clear() · all()</text>
+
+  <!-- Arrow from store to resolveCapability -->
+  <line x1="190" y1="125" x2="237" y2="112" stroke="#475569" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- Arrow from store to toGoapAction -->
+  <line x1="190" y1="160" x2="237" y2="175" stroke="#475569" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- Implementation boxes -->
+  <rect x="40" y="260" width="150" height="50" rx="4" fill="#fefce8" stroke="#facc15" stroke-width="1"/>
+  <text x="115" y="282" text-anchor="middle" font-size="11" font-weight="500" fill="#854d0e">InMemoryGoal</text>
+  <text x="115" y="296" text-anchor="middle" font-size="11" font-weight="500" fill="#854d0e">ResolutionStore</text>
+
+  <rect x="40" y="330" width="150" height="50" rx="4" fill="#fef2f2" stroke="#f87171" stroke-width="1"/>
+  <text x="115" y="352" text-anchor="middle" font-size="11" font-weight="500" fill="#991b1b">JpaGoalResolution</text>
+  <text x="115" y="366" text-anchor="middle" font-size="11" font-weight="500" fill="#991b1b">Store</text>
+
+  <!-- Implements arrows -->
+  <line x1="115" y1="260" x2="115" y2="193" stroke="#475569" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+  <line x1="115" y1="330" x2="115" y2="313" stroke="#475569" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+
+  <!-- CDI/Spring wiring -->
+  <rect x="260" y="260" width="200" height="50" rx="4" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+  <text x="360" y="280" text-anchor="middle" font-size="11" font-weight="500" fill="#5b21b6">GoalRuntimeBeans (CDI)</text>
+  <text x="360" y="294" text-anchor="middle" font-size="10" fill="#7c3aed">goalPlanner(store) → GoalResolver</text>
+
+  <rect x="260" y="330" width="200" height="50" rx="4" fill="#f5f3ff" stroke="#a78bfa" stroke-width="1"/>
+  <text x="360" y="350" text-anchor="middle" font-size="11" font-weight="500" fill="#5b21b6">GoalAutoConfiguration (Spring)</text>
+  <text x="360" y="364" text-anchor="middle" font-size="10" fill="#7c3aed">goalPlanner(store) → GoalResolver</text>
+
+  <!-- Arrow from wiring to GoalResolver -->
+  <line x1="360" y1="258" x2="360" y2="233" stroke="#475569" stroke-width="1.2" marker-end="url(#arr)"/>
+
+  <!-- Flyway migration -->
+  <rect x="530" y="330" width="160" height="50" rx="4" fill="#fff7ed" stroke="#fb923c" stroke-width="1"/>
+  <text x="610" y="350" text-anchor="middle" font-size="11" font-weight="500" fill="#9a3412">V4 Flyway migration</text>
+  <text x="610" y="364" text-anchor="middle" font-size="10" fill="#c2410c">ds_goal_resolution</text>
+
+  <!-- Arrow from JPA to Flyway -->
+  <line x1="190" y1="355" x2="527" y2="355" stroke="#475569" stroke-width="1" stroke-dasharray="4,3" marker-end="url(#arr)"/>
+
+  <!-- Labels -->
+  <text x="210" y="248" font-size="10" fill="#94a3b8">implements</text>
+  <text x="490" y="348" font-size="10" fill="#94a3b8">backs</text>
+  <text x="202" y="108" font-size="10" fill="#94a3b8">queries</text>
+
+  <!-- Legend -->
+  <rect x="530" y="50" width="170" height="90" rx="4" fill="none" stroke="#e2e8f0" stroke-width="1"/>
+  <text x="540" y="68" font-size="11" font-weight="500" fill="#64748b">Legend</text>
+  <rect x="540" y="76" width="12" height="12" rx="2" fill="#e0f2fe" stroke="#38bdf8" stroke-width="0.8"/>
+  <text x="558" y="87" font-size="10" fill="#475569">backward chaining</text>
+  <rect x="540" y="94" width="12" height="12" rx="2" fill="#fce7f3" stroke="#f472b6" stroke-width="0.8"/>
+  <text x="558" y="105" font-size="10" fill="#475569">GOAP A* path</text>
+  <rect x="540" y="112" width="12" height="12" rx="2" fill="#f0fdf4" stroke="#4ade80" stroke-width="0.8"/>
+  <text x="558" y="123" font-size="10" fill="#475569">SPI (goal-api)</text>
+</svg>
