@@ -20,6 +20,7 @@ import io.casehub.desiredstate.goal.GoalPlanner;
 import io.casehub.desiredstate.goal.GoalPlanningException;
 import io.casehub.desiredstate.goal.GoalRegistry;
 import io.casehub.desiredstate.goal.GoalRequirement;
+import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
@@ -27,6 +28,7 @@ import io.casehub.desiredstate.goal.resolver.goap.GoapAction;
 import io.casehub.desiredstate.goal.resolver.goap.GoapPlanner;
 import io.casehub.desiredstate.goal.resolver.goap.GoapWorldState;
 import io.casehub.desiredstate.goal.resolver.goap.PlannerConfig;
+
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -36,6 +38,16 @@ import java.util.Map;
 import java.util.Set;
 
 public class GoalResolver implements GoalPlanner {
+    private final GoalResolutionStore resolutionStore;
+
+  public GoalResolver() {
+    this(null);
+  }
+
+  public GoalResolver(GoalResolutionStore resolutionStore) {
+    this.resolutionStore = resolutionStore;
+  }
+
 
   @Override
   public ResolvedGoalGraph plan(
@@ -72,7 +84,7 @@ public class GoalResolver implements GoalPlanner {
 
     GoapWorldState initial = GoapWorldState.closedWorld(initialConditions);
     Set<String> goalConditions = Set.of(targetGoal);
-    List<GoapAction> actions = allGoals.stream().map(GoalResolver::toGoapAction).toList();
+    List<GoapAction> actions = allGoals.stream().map(this::toGoapActionWithBias).toList();
 
     GoapPlanner goapPlanner = new GoapPlanner();
     List<GoapAction> plan =
@@ -156,18 +168,25 @@ public class GoalResolver implements GoalPlanner {
   }
 
   private GoalDefinition resolveCapability(GoalRequirement.Capability cap,
-                                            GoalRegistry registry,
-                                            GoalStateEvaluator state) {
+                                           GoalRegistry registry,
+                                           GoalStateEvaluator state) {
     List<GoalDefinition> providers = registry.findByCapability(cap.name());
     if (cap.sub() != null) {
       providers = providers.stream()
-          .filter(g -> g.provides().contains(cap.name() + "/" + cap.sub()))
-          .toList();
+                           .filter(g -> g.provides().contains(cap.name() + "/" + cap.sub()))
+                           .toList();
     }
     if (providers.isEmpty()) {
       throw new GoalPlanningException(cap.name(),
-          "No provider found for capability: " + cap.name()
-          + (cap.sub() != null ? "/" + cap.sub() : ""));
+                                      "No provider found for capability: " + cap.name()
+                                      + (cap.sub() != null ? "/" + cap.sub() : ""));
+    }
+    if (resolutionStore != null) {
+      for (GoalDefinition provider : providers) {
+        if (resolutionStore.resolve(provider.name()).isPresent()) {
+          return provider;
+        }
+      }
     }
     for (GoalDefinition provider : providers) {
       if (state.isSatisfied(provider)) {
@@ -207,6 +226,17 @@ public class GoalResolver implements GoalPlanner {
       }
     }
     result.add(goal);
+  }
+
+
+  private GoapAction toGoapActionWithBias(GoalDefinition goal) {
+    GoapAction action = toGoapAction(goal);
+    if (resolutionStore != null && resolutionStore.resolve(goal.name()).isPresent()) {
+      double biasedCost = Math.max(0.1, action.cost() * 0.1);
+      return new GoapAction(action.name(), action.preconditions(), action.effects(),
+                            biasedCost, action.benefit(), action.softPreconditions(), action.costFunction());
+    }
+    return action;
   }
 
   static GoapAction toGoapAction(GoalDefinition goal) {

@@ -35,8 +35,8 @@ public class GoalRuntimeBeans {
     @Produces
     @DefaultBean
     @ApplicationScoped
-    public GoalPlanner goalPlanner() {
-        return new GoalResolver();
+    public GoalPlanner goalPlanner(GoalResolutionStore resolutionStore) {
+        return new GoalResolver(resolutionStore);
     }
 
     @Produces

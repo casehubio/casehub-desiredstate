@@ -15,21 +15,25 @@
  */
 package io.casehub.desiredstate.goal.resolver;
 
-import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
-
 import io.casehub.desiredstate.goal.ConditionProbe;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalPlanningException;
 import io.casehub.desiredstate.goal.GoalRequirement;
+import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
+import io.casehub.desiredstate.goal.InMemoryGoalResolutionStore;
+import io.casehub.desiredstate.goal.Resolution;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
+import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Test;
+
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import org.junit.jupiter.api.Nested;
-import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GoalResolverTest {
 
@@ -355,4 +359,130 @@ class GoalResolverTest {
           .containsEntry("database", false);
     }
   }
+
+    @Nested
+    class ResolutionStorePreference {
+
+        @Test
+        void backward_chaining_prefers_previously_resolved_candidate() {
+            var store = new InMemoryGoalResolutionStore();
+            store.store("twilio", Resolution.of("twilio"));
+            var resolverWithStore = new GoalResolver(store);
+
+            var registry = new InMemoryGoalRegistry();
+            registry.register(GoalDefinition.builder("need-sms")
+                                            .requires(List.of(GoalRequirement.capability("sms")))
+                                            .build());
+            registry.register(GoalDefinition.builder("numbrrs")
+                                            .provides(Set.of("sms"))
+                                            .priority(10)
+                                            .build());
+            registry.register(GoalDefinition.builder("twilio")
+                                            .provides(Set.of("sms"))
+                                            .priority(5)
+                                            .build());
+
+            ResolvedGoalGraph graph = resolverWithStore.plan("need-sms", registry, goal -> false);
+
+            assertThat(graph.dependenciesOf("need-sms"))
+                    .as("Previously resolved candidate should be preferred over higher priority")
+                    .containsExactly("twilio");
+        }
+
+        @Test
+        void backward_chaining_falls_back_when_resolution_no_longer_provides_capability() {
+            var store = new InMemoryGoalResolutionStore();
+            store.store("old-provider", Resolution.of("old-provider"));
+            var resolverWithStore = new GoalResolver(store);
+
+            var registry = new InMemoryGoalRegistry();
+            registry.register(GoalDefinition.builder("need-sms")
+                                            .requires(List.of(GoalRequirement.capability("sms")))
+                                            .build());
+            registry.register(GoalDefinition.builder("numbrrs")
+                                            .provides(Set.of("sms"))
+                                            .priority(10)
+                                            .build());
+
+            ResolvedGoalGraph graph = resolverWithStore.plan("need-sms", registry, goal -> false);
+
+            assertThat(graph.dependenciesOf("need-sms"))
+                    .as("Falls back to priority-based selection when resolution not in providers")
+                    .containsExactly("numbrrs");
+        }
+
+        @Test
+        void goap_biases_cost_for_previously_resolved_goals() {
+            var store = new InMemoryGoalResolutionStore();
+            store.store("expensive", Resolution.of("expensive"));
+            var resolverWithStore = new GoalResolver(store);
+
+            var registry = new InMemoryGoalRegistry();
+            registry.register(GoalDefinition.builder("target")
+                                            .requires(List.of(GoalRequirement.named("expensive"), GoalRequirement.named("cheap")))
+                                            .metadata(Map.of("effect", Map.of("target", true), "cost", 1.0))
+                                            .build());
+            registry.register(GoalDefinition.builder("expensive")
+                                            .metadata(Map.of("effect", Map.of("expensive", true), "cost", 10.0))
+                                            .build());
+            registry.register(GoalDefinition.builder("cheap")
+                                            .metadata(Map.of("effect", Map.of("cheap", true), "cost", 2.0))
+                                            .build());
+
+            ResolvedGoalGraph graph = resolverWithStore.plan("target", registry, goal -> false);
+
+            List<String> names = graph.goals().stream().map(ResolvedGoal::name).toList();
+            assertThat(names)
+                    .as("All goals should still be resolved with store-biased costs")
+                    .contains("expensive", "cheap", "target");
+        }
+
+        @Test
+        void null_store_behaves_identically_to_no_store() {
+            var resolverWithNull = new GoalResolver(null);
+
+            var registry = new InMemoryGoalRegistry();
+            registry.register(GoalDefinition.builder("need-sms")
+                                            .requires(List.of(GoalRequirement.capability("sms")))
+                                            .build());
+            registry.register(GoalDefinition.builder("numbrrs")
+                                            .provides(Set.of("sms"))
+                                            .priority(10)
+                                            .build());
+            registry.register(GoalDefinition.builder("twilio")
+                                            .provides(Set.of("sms"))
+                                            .priority(5)
+                                            .build());
+
+            ResolvedGoalGraph graph = resolverWithNull.plan("need-sms", registry, goal -> false);
+
+            assertThat(graph.dependenciesOf("need-sms"))
+                    .as("Null store should behave like no store — priority-based selection")
+                    .containsExactly("numbrrs");
+        }
+
+        @Test
+        void empty_store_behaves_identically_to_no_store() {
+            var resolverWithEmpty = new GoalResolver(new InMemoryGoalResolutionStore());
+
+            var registry = new InMemoryGoalRegistry();
+            registry.register(GoalDefinition.builder("need-sms")
+                                            .requires(List.of(GoalRequirement.capability("sms")))
+                                            .build());
+            registry.register(GoalDefinition.builder("numbrrs")
+                                            .provides(Set.of("sms"))
+                                            .priority(10)
+                                            .build());
+            registry.register(GoalDefinition.builder("twilio")
+                                            .provides(Set.of("sms"))
+                                            .priority(5)
+                                            .build());
+
+            ResolvedGoalGraph graph = resolverWithEmpty.plan("need-sms", registry, goal -> false);
+
+            assertThat(graph.dependenciesOf("need-sms"))
+                    .as("Empty store should behave like no store — priority-based selection")
+                    .containsExactly("numbrrs");
+        }
+    }
 }
