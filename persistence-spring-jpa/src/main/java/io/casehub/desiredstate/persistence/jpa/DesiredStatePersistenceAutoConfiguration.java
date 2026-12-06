@@ -35,4 +35,10 @@ public class DesiredStatePersistenceAutoConfiguration {
         return new SpringJpaDesiredStateHistoryStore(em, graphFactory);
     }
 
+
+    @Bean
+    @ConditionalOnMissingBean(io.casehub.desiredstate.goal.GoalResolutionStore.class)
+    public io.casehub.desiredstate.goal.GoalResolutionStore goalResolutionStore(EntityManager em) {
+        return new SpringJpaGoalResolutionStore(em);
+    }
 }
