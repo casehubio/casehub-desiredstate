@@ -40,231 +40,228 @@ import java.util.Set;
 public class GoalResolver implements GoalPlanner {
     private final GoalResolutionStore resolutionStore;
 
-  public GoalResolver() {
-    this(null);
-  }
-
-  public GoalResolver(GoalResolutionStore resolutionStore) {
-    this.resolutionStore = resolutionStore;
-  }
-
-
-  @Override
-  public ResolvedGoalGraph plan(
-      String targetGoal, GoalRegistry registry, GoalStateEvaluator state) {
-    registry
-        .resolve(targetGoal)
-        .orElseThrow(
-            () -> new GoalPlanningException(targetGoal, "Unknown goal: " + targetGoal));
-
-    List<GoalDefinition> allGoals = collectTransitiveDependencies(targetGoal, registry, state);
-
-    Map<String, Boolean> initialConditions = new HashMap<>();
-    for (GoalDefinition goal : allGoals) {
-      initialConditions.put(goal.name(), state.isSatisfied(goal));
+    public GoalResolver() {
+        this(null);
     }
 
-    if (initialConditions.getOrDefault(targetGoal, false)) {
-      List<ResolvedGoal> resolved = new ArrayList<>();
-      Map<String, Set<String>> dependencies = new HashMap<>();
-      buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-      return new ResolvedGoalGraph(resolved, dependencies);
+    public GoalResolver(GoalResolutionStore resolutionStore) {
+        this.resolutionStore = resolutionStore;
     }
 
-    boolean hasCostMetadata = allGoals.stream().anyMatch(g -> g.metadata().containsKey("cost")
-        || g.metadata().containsKey("effect") || g.metadata().containsKey("benefit")
-        || g.metadata().containsKey("precondition"));
+    static GoapAction toGoapAction(GoalDefinition goal) {
+        Map<String, Object> meta = goal.metadata();
 
-    if (!hasCostMetadata) {
-      List<ResolvedGoal> resolved = new ArrayList<>();
-      Map<String, Set<String>> dependencies = new HashMap<>();
-      buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-      return new ResolvedGoalGraph(resolved, dependencies);
-    }
+        @SuppressWarnings("unchecked")
+        Map<String, Boolean> effects =
+                meta.containsKey("effect")
+                ? (Map<String, Boolean>) meta.get("effect")
+                : Map.of(goal.name(), true);
 
-    GoapWorldState initial = GoapWorldState.closedWorld(initialConditions);
-    Set<String> goalConditions = Set.of(targetGoal);
-    List<GoapAction> actions = allGoals.stream().map(this::toGoapActionWithBias).toList();
-
-    GoapPlanner goapPlanner = new GoapPlanner();
-    List<GoapAction> plan =
-        goapPlanner.plan(initial, goalConditions, actions, PlannerConfig.defaults());
-
-    if (plan.isEmpty()) {
-      List<ResolvedGoal> resolved = new ArrayList<>();
-      Map<String, Set<String>> dependencies = new HashMap<>();
-      buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-      return new ResolvedGoalGraph(resolved, dependencies);
-    }
-
-    List<ResolvedGoal> resolved = new ArrayList<>();
-    Map<String, Set<String>> dependencies = new HashMap<>();
-
-    Set<String> plannedNames = new HashSet<>();
-    for (GoapAction action : plan) {
-      plannedNames.add(action.name());
-    }
-    for (GoalDefinition goal : allGoals) {
-      if (!plannedNames.contains(goal.name())) {
-        resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
-      }
-    }
-
-    String previousGoal = null;
-    for (GoapAction action : plan) {
-      GoalDefinition goal = registry.resolve(action.name()).orElse(null);
-      if (goal != null) {
-        resolved.add(new ResolvedGoal(goal, false));
-        if (previousGoal != null) {
-          dependencies.computeIfAbsent(action.name(), k -> new HashSet<>()).add(previousGoal);
+        Map<String, Boolean> preconditions = new HashMap<>();
+        for (GoalRequirement req : goal.requires()) {
+            if (req instanceof GoalRequirement.Named named) {
+                preconditions.put(named.goalName(), true);
+            }
         }
-        previousGoal = action.name();
-      }
-    }
-
-    GoalDefinition target = registry.resolve(targetGoal).orElseThrow();
-    if (resolved.stream().noneMatch(g -> g.name().equals(targetGoal))) {
-      resolved.add(new ResolvedGoal(target, state.isSatisfied(target)));
-    }
-
-    return new ResolvedGoalGraph(resolved, dependencies);
-  }
-
-  private void buildGraphFromWalk(String goalName, GoalRegistry registry, GoalStateEvaluator state,
-                                   Set<String> visited, List<ResolvedGoal> resolved,
-                                   Map<String, Set<String>> dependencies) {
-    if (resolved.stream().anyMatch(g -> g.name().equals(goalName))) {
-      return;
-    }
-    GoalDefinition goal = registry.resolve(goalName)
-        .orElseThrow(() -> new GoalPlanningException(goalName, "Unknown goal: " + goalName));
-    if (visited.contains(goalName)) {
-      throw new GoalPlanningException(goalName,
-          "Circular dependency detected: " + String.join(" -> ", visited) + " -> " + goalName);
-    }
-    visited.add(goalName);
-
-    Set<String> deps = new HashSet<>();
-    for (GoalRequirement req : goal.requires()) {
-      switch (req) {
-        case GoalRequirement.Named named -> {
-          deps.add(named.goalName());
-          buildGraphFromWalk(named.goalName(), registry, state, visited, resolved, dependencies);
+        if (meta.containsKey("precondition")) {
+            @SuppressWarnings("unchecked")
+            Map<String, Boolean> annotationPreconditions =
+                    (Map<String, Boolean>) meta.get("precondition");
+            preconditions.putAll(annotationPreconditions);
         }
-        case GoalRequirement.Capability cap -> {
-          GoalDefinition provider = resolveCapability(cap, registry, state);
-          if (provider != null) {
-            deps.add(provider.name());
-            buildGraphFromWalk(provider.name(), registry, state, visited, resolved, dependencies);
-          }
-        }
-      }
-    }
-    if (!deps.isEmpty()) {
-      dependencies.put(goalName, Set.copyOf(deps));
-    }
-    resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
-    visited.remove(goalName);
-  }
 
-  private GoalDefinition resolveCapability(GoalRequirement.Capability cap,
-                                           GoalRegistry registry,
-                                           GoalStateEvaluator state) {
-    List<GoalDefinition> providers = registry.findByCapability(cap.name());
-    if (cap.sub() != null) {
-      providers = providers.stream()
-                           .filter(g -> g.provides().contains(cap.name() + "/" + cap.sub()))
-                           .toList();
-    }
-    if (providers.isEmpty()) {
-      throw new GoalPlanningException(cap.name(),
-                                      "No provider found for capability: " + cap.name()
-                                      + (cap.sub() != null ? "/" + cap.sub() : ""));
-    }
-    if (resolutionStore != null) {
-      for (GoalDefinition provider : providers) {
-        if (resolutionStore.resolve(provider.name()).isPresent()) {
-          return provider;
-        }
-      }
-    }
-    for (GoalDefinition provider : providers) {
-      if (state.isSatisfied(provider)) {
-        return provider;
-      }
-    }
-    return providers.getFirst();
-  }
+        double cost = meta.containsKey("cost") ? ((Number) meta.get("cost")).doubleValue() : 1.0;
+        double benefit =
+                meta.containsKey("benefit") ? ((Number) meta.get("benefit")).doubleValue() : 0.0;
 
-  private List<GoalDefinition> collectTransitiveDependencies(
-      String goalName, GoalRegistry registry, GoalStateEvaluator state) {
-    List<GoalDefinition> result = new ArrayList<>();
-    Set<String> visited = new LinkedHashSet<>();
-    collectDeps(goalName, registry, state, visited, result);
-    return result;
-  }
+        return new GoapAction(goal.name(), preconditions, effects, cost, benefit, Map.of(), null);
+    }
 
-  private void collectDeps(
-      String goalName, GoalRegistry registry, GoalStateEvaluator state,
-      Set<String> visited, List<GoalDefinition> result) {
-    if (visited.contains(goalName)) return;
-    visited.add(goalName);
-    GoalDefinition goal =
+    @Override
+    public ResolvedGoalGraph plan(
+            String targetGoal, GoalRegistry registry, GoalStateEvaluator state) {
         registry
-            .resolve(goalName)
-            .orElseThrow(() -> new GoalPlanningException(goalName, "Unknown goal: " + goalName));
-    for (GoalRequirement req : goal.requires()) {
-      switch (req) {
-        case GoalRequirement.Named named ->
-            collectDeps(named.goalName(), registry, state, visited, result);
-        case GoalRequirement.Capability cap -> {
-          GoalDefinition provider = resolveCapability(cap, registry, state);
-          if (provider != null) {
-            collectDeps(provider.name(), registry, state, visited, result);
-          }
+                .resolve(targetGoal)
+                .orElseThrow(
+                        () -> new GoalPlanningException(targetGoal, "Unknown goal: " + targetGoal));
+
+        List<GoalDefinition> allGoals = collectTransitiveDependencies(targetGoal, registry, state);
+
+        Map<String, Boolean> initialConditions = new HashMap<>();
+        for (GoalDefinition goal : allGoals) {
+            initialConditions.put(goal.name(), state.isSatisfied(goal));
         }
-      }
+
+        if (initialConditions.getOrDefault(targetGoal, false)) {
+            List<ResolvedGoal>       resolved     = new ArrayList<>();
+            Map<String, Set<String>> dependencies = new HashMap<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
+            return new ResolvedGoalGraph(resolved, dependencies);
+        }
+
+        boolean hasCostMetadata = allGoals.stream().anyMatch(g -> g.metadata().containsKey("cost")
+                                                                  || g.metadata().containsKey("effect") || g.metadata().containsKey("benefit")
+                                                                  || g.metadata().containsKey("precondition"));
+
+        if (!hasCostMetadata) {
+            List<ResolvedGoal>       resolved     = new ArrayList<>();
+            Map<String, Set<String>> dependencies = new HashMap<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
+            return new ResolvedGoalGraph(resolved, dependencies);
+        }
+
+        GoapWorldState   initial        = GoapWorldState.closedWorld(initialConditions);
+        Set<String>      goalConditions = Set.of(targetGoal);
+        List<GoapAction> actions        = allGoals.stream().map(this::toGoapActionWithBias).toList();
+
+        GoapPlanner goapPlanner = new GoapPlanner();
+        List<GoapAction> plan =
+                goapPlanner.plan(initial, goalConditions, actions, PlannerConfig.defaults());
+
+        if (plan.isEmpty()) {
+            List<ResolvedGoal>       resolved     = new ArrayList<>();
+            Map<String, Set<String>> dependencies = new HashMap<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
+            return new ResolvedGoalGraph(resolved, dependencies);
+        }
+
+        List<ResolvedGoal>       resolved     = new ArrayList<>();
+        Map<String, Set<String>> dependencies = new HashMap<>();
+
+        Set<String> plannedNames = new HashSet<>();
+        for (GoapAction action : plan) {
+            plannedNames.add(action.name());
+        }
+        for (GoalDefinition goal : allGoals) {
+            if (!plannedNames.contains(goal.name())) {
+                resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
+            }
+        }
+
+        String previousGoal = null;
+        for (GoapAction action : plan) {
+            GoalDefinition goal = registry.resolve(action.name()).orElse(null);
+            if (goal != null) {
+                resolved.add(new ResolvedGoal(goal, false));
+                if (previousGoal != null) {
+                    dependencies.computeIfAbsent(action.name(), k -> new HashSet<>()).add(previousGoal);
+                }
+                previousGoal = action.name();
+            }
+        }
+
+        GoalDefinition target = registry.resolve(targetGoal).orElseThrow();
+        if (resolved.stream().noneMatch(g -> g.name().equals(targetGoal))) {
+            resolved.add(new ResolvedGoal(target, state.isSatisfied(target)));
+        }
+
+        return new ResolvedGoalGraph(resolved, dependencies);
     }
-    result.add(goal);
-  }
 
+    private void buildGraphFromWalk(String goalName, GoalRegistry registry, GoalStateEvaluator state,
+                                    Set<String> visited, List<ResolvedGoal> resolved,
+                                    Map<String, Set<String>> dependencies) {
+        if (resolved.stream().anyMatch(g -> g.name().equals(goalName))) {
+            return;
+        }
+        GoalDefinition goal = registry.resolve(goalName)
+                                      .orElseThrow(() -> new GoalPlanningException(goalName, "Unknown goal: " + goalName));
+        if (visited.contains(goalName)) {
+            throw new GoalPlanningException(goalName,
+                                            "Circular dependency detected: " + String.join(" -> ", visited) + " -> " + goalName);
+        }
+        visited.add(goalName);
 
-  private GoapAction toGoapActionWithBias(GoalDefinition goal) {
-    GoapAction action = toGoapAction(goal);
-    if (resolutionStore != null && resolutionStore.resolve(goal.name()).isPresent()) {
-      double biasedCost = Math.max(0.1, action.cost() * 0.1);
-      return new GoapAction(action.name(), action.preconditions(), action.effects(),
-                            biasedCost, action.benefit(), action.softPreconditions(), action.costFunction());
+        Set<String> deps = new HashSet<>();
+        for (GoalRequirement req : goal.requires()) {
+            switch (req) {
+                case GoalRequirement.Named named -> {
+                    deps.add(named.goalName());
+                    buildGraphFromWalk(named.goalName(), registry, state, visited, resolved, dependencies);
+                }
+                case GoalRequirement.Capability cap -> {
+                    GoalDefinition provider = resolveCapability(cap, registry, state);
+                    if (provider != null) {
+                        deps.add(provider.name());
+                        buildGraphFromWalk(provider.name(), registry, state, visited, resolved, dependencies);
+                    }
+                }
+            }
+        }
+        if (!deps.isEmpty()) {
+            dependencies.put(goalName, Set.copyOf(deps));
+        }
+        resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
+        visited.remove(goalName);
     }
-    return action;
-  }
 
-  static GoapAction toGoapAction(GoalDefinition goal) {
-    Map<String, Object> meta = goal.metadata();
-
-    @SuppressWarnings("unchecked")
-    Map<String, Boolean> effects =
-        meta.containsKey("effect")
-            ? (Map<String, Boolean>) meta.get("effect")
-            : Map.of(goal.name(), true);
-
-    Map<String, Boolean> preconditions = new HashMap<>();
-    for (GoalRequirement req : goal.requires()) {
-      if (req instanceof GoalRequirement.Named named) {
-        preconditions.put(named.goalName(), true);
-      }
+    private GoalDefinition resolveCapability(GoalRequirement.Capability cap,
+                                             GoalRegistry registry,
+                                             GoalStateEvaluator state) {
+        List<GoalDefinition> providers = registry.findByCapability(cap.name());
+        if (cap.sub() != null) {
+            providers = providers.stream()
+                                 .filter(g -> g.provides().contains(cap.name() + "/" + cap.sub()))
+                                 .toList();
+        }
+        if (providers.isEmpty()) {
+            throw new GoalPlanningException(cap.name(),
+                                            "No provider found for capability: " + cap.name()
+                                            + (cap.sub() != null ? "/" + cap.sub() : ""));
+        }
+        if (resolutionStore != null) {
+            for (GoalDefinition provider : providers) {
+                if (resolutionStore.resolve(provider.name()).isPresent()) {
+                    return provider;
+                }
+            }
+        }
+        for (GoalDefinition provider : providers) {
+            if (state.isSatisfied(provider)) {
+                return provider;
+            }
+        }
+        return providers.getFirst();
     }
-    if (meta.containsKey("precondition")) {
-      @SuppressWarnings("unchecked")
-      Map<String, Boolean> annotationPreconditions =
-          (Map<String, Boolean>) meta.get("precondition");
-      preconditions.putAll(annotationPreconditions);
+
+    private List<GoalDefinition> collectTransitiveDependencies(
+            String goalName, GoalRegistry registry, GoalStateEvaluator state) {
+        List<GoalDefinition> result  = new ArrayList<>();
+        Set<String>          visited = new LinkedHashSet<>();
+        collectDeps(goalName, registry, state, visited, result);
+        return result;
     }
 
-    double cost = meta.containsKey("cost") ? ((Number) meta.get("cost")).doubleValue() : 1.0;
-    double benefit =
-        meta.containsKey("benefit") ? ((Number) meta.get("benefit")).doubleValue() : 0.0;
+    private void collectDeps(
+            String goalName, GoalRegistry registry, GoalStateEvaluator state,
+            Set<String> visited, List<GoalDefinition> result) {
+        if (visited.contains(goalName)) {return;}
+        visited.add(goalName);
+        GoalDefinition goal =
+                registry
+                        .resolve(goalName)
+                        .orElseThrow(() -> new GoalPlanningException(goalName, "Unknown goal: " + goalName));
+        for (GoalRequirement req : goal.requires()) {
+            switch (req) {
+                case GoalRequirement.Named named -> collectDeps(named.goalName(), registry, state, visited, result);
+                case GoalRequirement.Capability cap -> {
+                    GoalDefinition provider = resolveCapability(cap, registry, state);
+                    if (provider != null) {
+                        collectDeps(provider.name(), registry, state, visited, result);
+                    }
+                }
+            }
+        }
+        result.add(goal);
+    }
 
-    return new GoapAction(goal.name(), preconditions, effects, cost, benefit, Map.of(), null);
-  }
+    private GoapAction toGoapActionWithBias(GoalDefinition goal) {
+        GoapAction action = toGoapAction(goal);
+        if (resolutionStore != null && resolutionStore.resolve(goal.name()).isPresent()) {
+            double biasedCost = Math.max(0.1, action.cost() * 0.1);
+            return new GoapAction(action.name(), action.preconditions(), action.effects(),
+                                  biasedCost, action.benefit(), action.softPreconditions(), action.costFunction());
+        }
+        return action;
+    }
 }
