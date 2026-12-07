@@ -85,6 +85,84 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
         return new ProvidesChange(domainId, added, removed);
     }
 
+    TenantCompositionState cascadeRecompilation(DomainId triggerDomain, ProvidesChange initialChange, TenantCompositionState tenantState, String tenancyId, ActualState actual, DesiredStateGraphFactory factory) {
+        Set<DomainId> visited = new LinkedHashSet<>();
+        visited.add(triggerDomain);
+
+        Map<DomainId, Map<DomainId, ProvidesChange>> pending = new LinkedHashMap<>();
+        addAffectedDownstream(triggerDomain, initialChange, pending);
+
+        TenantCompositionState currentState = tenantState;
+
+        for (DomainId domainId : topologicalOrder) {
+            if (!pending.containsKey(domainId)) {continue;}
+            if (visited.contains(domainId)) {continue;}
+            visited.add(domainId);
+
+            Map<DomainId, ProvidesChange> upstreamChanges = pending.get(domainId);
+            DomainRegistration            reg             = domainConfigs.get(domainId);
+
+            Set<NodeType> addedTypes   = new LinkedHashSet<>();
+            Set<NodeType> removedTypes = new LinkedHashSet<>();
+            for (ProvidesChange change : upstreamChanges.values()) {
+                for (NodeType t : change.added()) {
+                    if (reg.requires().contains(t)) {addedTypes.add(t);}
+                }
+                for (NodeType t : change.removed()) {
+                    if (reg.requires().contains(t)) {removedTypes.add(t);}
+                }
+            }
+            if (addedTypes.isEmpty() && removedTypes.isEmpty()) {continue;}
+
+            if (reg.cascadeRecompiler() == null) {
+                Set<NodeType> allProvided = new LinkedHashSet<>();
+                for (var ep : currentState.effectiveProvides().values()) {
+                    allProvided.addAll(ep);
+                }
+                for (NodeType required : removedTypes) {
+                    if (!allProvided.contains(required)) {
+                        throw new IllegalStateException("Domain '" + domainId.value() + "' requires NodeType '" + required.value() + "' but it was removed during cascade and no domain provides it. Domain '" + domainId.value() + "' has no CascadeRecompiler to adapt. Register a CascadeRecompiler or ensure upstream domains preserve required types.");
+                    }
+                }
+                continue;
+            }
+
+            CascadeContext              context = new CascadeContext(addedTypes, removedTypes, upstreamChanges, currentState.phases().get(domainId).currentGraph(), actual, tenancyId);
+            Optional<CompilationResult> result  = reg.cascadeRecompiler().recompile(context, factory);
+
+            if (result.isPresent()) {
+                currentState = currentState.withPhase(domainId, currentState.phases().get(domainId).withResult(result.get()));
+                Set<NodeType>  newEffective = effectiveProvides(currentState.phases().get(domainId).currentGraph());
+                ProvidesChange newChange    = detectProvidesChange(domainId, newEffective, currentState);
+                currentState = currentState.withEffectiveProvides(domainId, newEffective);
+                if (!newChange.isEmpty()) {
+                    addAffectedDownstream(domainId, newChange, pending);
+                }
+            }
+        }
+        return currentState;
+    }
+
+    private void addAffectedDownstream(DomainId source, ProvidesChange change, Map<DomainId, Map<DomainId, ProvidesChange>> pending) {
+        Set<NodeType> changedTypes = new LinkedHashSet<>(change.added());
+        changedTypes.addAll(change.removed());
+        for (var entry : domainConfigs.entrySet()) {
+            DomainId downId = entry.getKey();
+            if (downId.equals(source)) {continue;}
+            DomainRegistration reg      = entry.getValue();
+            boolean            affected = false;
+            for (NodeType req : reg.requires()) {
+                if (changedTypes.contains(req)) {
+                    affected = true;
+                    break;
+                }
+            }
+            if (affected) {
+                pending.computeIfAbsent(downId, k -> new LinkedHashMap<>()).put(source, change);
+            }
+        }
+    }
+
 
     public void compose() {
         validate();
@@ -295,27 +373,33 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
     }
 
 
-    public Optional<CompilationResult> handleReplan(
-            String tenancyId, ActualState actual,
-            io.casehub.ras.api.ActiveSituation situation, DesiredStateGraphFactory factory) {
+    public Optional<CompilationResult> handleReplan(String tenancyId, ActualState actual, io.casehub.ras.api.ActiveSituation situation, DesiredStateGraphFactory factory) {
         TenantCompositionState tenantState = tenantStates.get(tenancyId);
-        if (tenantState == null) { return Optional.empty(); }
+        if (tenantState == null) {return Optional.empty();}
 
         synchronized (recomposeLock) {
             TenantCompositionState current = tenantStates.get(tenancyId);
-            if (current == null) { return Optional.empty(); }
+            if (current == null) {return Optional.empty();}
 
             for (var entry : sortedRecompilers) {
-                SituationRecompiler recompiler = entry.getKey();
-                DomainId domainId = entry.getValue();
-                DomainPhaseState phaseState = current.phases().get(domainId);
-                DesiredStateGraph domainGraph = phaseState.currentGraph();
+                SituationRecompiler recompiler  = entry.getKey();
+                DomainId            domainId    = entry.getValue();
+                DomainPhaseState    phaseState  = current.phases().get(domainId);
+                DesiredStateGraph   domainGraph = phaseState.currentGraph();
 
-                Optional<CompilationResult> result = recompiler.recompile(
-                        tenancyId, domainGraph, actual, situation, factory);
+                Optional<CompilationResult> result = recompiler.recompile(tenancyId, domainGraph, actual, situation, factory);
                 if (result.isPresent()) {
-                    current = current.withPhase(domainId,
-                            current.phases().get(domainId).withResult(result.get()));
+                    current = current.withPhase(domainId, current.phases().get(domainId).withResult(result.get()));
+
+                    Set<NodeType> newEffective = effectiveProvides(current.phases().get(domainId).currentGraph());
+                    current = current.withEffectiveProvides(domainId, newEffective);
+
+                    ProvidesChange change = detectProvidesChange(domainId, newEffective, tenantState);
+
+                    if (!change.isEmpty()) {
+                        current = cascadeRecompilation(domainId, change, current, tenancyId, actual, factory);
+                    }
+
                     tenantStates.put(tenancyId, current);
                     return result;
                 }
