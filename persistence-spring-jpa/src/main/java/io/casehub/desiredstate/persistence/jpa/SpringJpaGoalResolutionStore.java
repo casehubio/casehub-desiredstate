@@ -63,6 +63,6 @@ public class SpringJpaGoalResolutionStore implements GoalResolutionStore {
     }
 
     private static Resolution toResolution(GoalResolutionEntity entity) {
-        return new Resolution(entity.selectedGoalName, entity.resolvedAt, entity.confirmedBy);
+        return new Resolution(entity.selectedGoalName, Map.of(), entity.resolvedAt, entity.confirmedBy);
     }
 }

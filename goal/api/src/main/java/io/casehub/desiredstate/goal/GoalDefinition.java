@@ -18,19 +18,27 @@ public record GoalDefinition(
         Map<String, Object> metadata,
         int priority,
         String forEach,
-        HumanGating humanGating) {
+        HumanGating humanGating,
+        List<GoalOutput> outputs) {
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
                           List<ResolvedStep> achieve, Map<String, Object> metadata, int priority) {
-        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null, HumanGating.NONE);
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null, HumanGating.NONE, List.of());
     }
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
                           List<ResolvedStep> achieve, Map<String, Object> metadata, int priority,
                           String forEach) {
-        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, HumanGating.NONE);
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, HumanGating.NONE, List.of());
+    }
+
+    public GoalDefinition(String name, String description, Set<String> provides,
+                          List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
+                          List<ResolvedStep> achieve, Map<String, Object> metadata, int priority,
+                          String forEach, HumanGating humanGating) {
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, humanGating, List.of());
     }
 
     public GoalDefinition {
@@ -47,6 +55,8 @@ public record GoalDefinition(
         if (metadata == null) {metadata = Map.of();}
         metadata = Map.copyOf(metadata);
         if (humanGating == null) {humanGating = HumanGating.NONE;}
+        if (outputs == null) {outputs = List.of();}
+        outputs = List.copyOf(outputs);
     }
 
     public boolean hasForEach() {
@@ -68,6 +78,7 @@ public record GoalDefinition(
         private       int                   priority;
         private       String                forEach;
         private       HumanGating           humanGating   = HumanGating.NONE;
+        private       List<GoalOutput>      outputs       = List.of();
 
         private Builder(String name) {
             this.name = name;
@@ -118,9 +129,14 @@ public record GoalDefinition(
                                                                              return this;
                                                                          }
 
+        public Builder outputs(List<GoalOutput> outputs)                 {
+                                                                             this.outputs = outputs;
+                                                                             return this;
+                                                                         }
+
         public GoalDefinition build() {
             return new GoalDefinition(name, description, provides, requires,
-                                      satisfiedWhen, achieve, metadata, priority, forEach, humanGating);
+                                      satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs);
         }
     }
 }

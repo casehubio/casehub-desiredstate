@@ -6,9 +6,11 @@ import io.casehub.desiredstate.goal.ResolvedGoalGraph;
 import io.casehub.yaml.step.catalog.ResolvedStep;
 import org.junit.jupiter.api.Test;
 
+import io.casehub.desiredstate.goal.GoalEdge;
+import io.casehub.desiredstate.goal.GoalRequirement;
+
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -28,7 +30,7 @@ class GoalPreFlightAdapterTest {
                                 .achieve(List.of(step("file-write",
                                         Map.of("path", "/etc/config"))))
                                 .build(), false)),
-                Map.of("configure", Set.of("install")));
+                List.of(new GoalEdge("install", "configure", GoalRequirement.named("install"))));
 
         PreFlightSequence seq = adapter.adapt(graph);
 
@@ -49,7 +51,7 @@ class GoalPreFlightAdapterTest {
                                 .achieve(List.of(step("process",
                                         Map.of("command", "do-work"))))
                                 .build(), false)),
-                Map.of());
+                List.of());
 
         PreFlightSequence seq = adapter.adapt(graph);
 
@@ -67,7 +69,7 @@ class GoalPreFlightAdapterTest {
                                 conditionalStep("${platform.os} == 'linux'",
                                         "process", Map.of("command", "apt install"))))
                         .build(), false)),
-                Map.of());
+                List.of());
 
         PreFlightSequence seq = adapter.adapt(graph);
 
@@ -82,7 +84,7 @@ class GoalPreFlightAdapterTest {
                 List.of(new ResolvedGoal(GoalDefinition.builder("done")
                         .achieve(List.of(step("noop", Map.of())))
                         .build(), true)),
-                Map.of());
+                List.of());
 
         PreFlightSequence seq = adapter.adapt(graph);
 

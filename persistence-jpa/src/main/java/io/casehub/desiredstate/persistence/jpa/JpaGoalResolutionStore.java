@@ -9,6 +9,7 @@ import jakarta.transaction.Transactional;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -63,6 +64,6 @@ public class JpaGoalResolutionStore implements GoalResolutionStore {
     }
 
     private static Resolution toResolution(GoalResolutionEntity entity) {
-        return new Resolution(entity.selectedGoalName, entity.resolvedAt, entity.confirmedBy);
+        return new Resolution(entity.selectedGoalName, Map.of(), entity.resolvedAt, entity.confirmedBy);
     }
 }
