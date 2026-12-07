@@ -43,5 +43,7 @@ public final class DesiredStateEventTypes {
             "io.casehub.desiredstate.rollback.step.succeeded";
     public static final String ROLLBACK_STEP_FAILED =
             "io.casehub.desiredstate.rollback.step.failed";
+    public static final String ROLLBACK_MANUALLY_RESOLVED =
+            "io.casehub.desiredstate.rollback.manually-resolved";
 
 }

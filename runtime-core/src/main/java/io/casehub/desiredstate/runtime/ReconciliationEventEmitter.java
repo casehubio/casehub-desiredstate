@@ -79,6 +79,15 @@ public class ReconciliationEventEmitter {
                        .build();
     }
 
+    public CloudEvent rollbackManuallyResolved(io.casehub.desiredstate.api.RollbackManuallyResolvedData data) {
+        return base(DesiredStateEventTypes.ROLLBACK_MANUALLY_RESOLVED)
+                       .withSubject(data.nodeId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
+
+
     public CloudEvent nodeFaulted(NodeFaultedData data) {
         return base(DesiredStateEventTypes.NODE_FAULTED)
             .withSubject(data.nodeId())

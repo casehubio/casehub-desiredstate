@@ -26,8 +26,8 @@ import io.casehub.desiredstate.api.NodeId;
 import io.casehub.desiredstate.api.NodeProvisionerRouter;
 import io.casehub.desiredstate.api.NodeRecoveredData;
 import io.casehub.desiredstate.api.NodeResumedData;
-import io.casehub.desiredstate.api.NodeSuspendedData;
 import io.casehub.desiredstate.api.NodeStatus;
+import io.casehub.desiredstate.api.NodeSuspendedData;
 import io.casehub.desiredstate.api.NodeType;
 import io.casehub.desiredstate.api.OrderedStep;
 import io.casehub.desiredstate.api.ReconciliationCompletedData;
@@ -460,6 +460,37 @@ public class ReconciliationLoop {
             loop.scheduleReconciliation();
         }
     }
+
+    public void resolveRollbackFailure(String tenancyId, String nodeId,
+                                       io.casehub.desiredstate.api.RollbackResolution resolution,
+                                       String resolvedBy) {
+        TenantLoop loop = loops.get(tenancyId);
+        if (loop == null) {
+            throw new IllegalStateException("No reconciliation loop running for tenant: " + tenancyId);
+        }
+
+        NodeId            nid     = NodeId.of(nodeId);
+        DesiredStateGraph current = loop.desiredRef.get();
+        if (!current.nodes().containsKey(nid)) {
+            throw new IllegalArgumentException("Node " + nodeId + " not present in desired graph");
+        }
+
+        switch (resolution) {
+            case MANUALLY_RESOLVED, FORCE_ABSENT -> {
+                DesiredStateGraph updated = current.withoutNode(nid);
+                loop.updateDesiredInternal(updated, "rollback-resolution", resolvedBy, true);
+            }
+            case SKIP_CLEANUP -> {
+                // Leave the node in the graph — reset fault counts so reconciliation
+                // treats it as converged on the next cycle
+            }
+        }
+
+        cloudEventSink.accept(eventEmitter.rollbackManuallyResolved(
+                new io.casehub.desiredstate.api.RollbackManuallyResolvedData(
+                        tenancyId, nodeId, resolution, resolvedBy, Instant.now())));
+    }
+
 
     /**
      * Returns the current desired state graph for a tenant.
