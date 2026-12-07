@@ -26,6 +26,12 @@ in topological order. Domains opt into cascade handling via a new `CascadeRecomp
 SPI on `DomainRegistration`. Domains without a `CascadeRecompiler` whose `requires`
 are broken by an upstream change trigger a fail-fast error.
 
+**Scope:** This spec covers cascade recompilation in **flattened mode** only
+(the default composition mode). Hierarchical mode cascade requires a
+fundamentally different trigger mechanism — inner loops run independently
+and the meta-loop would need to observe inner loop provides changes.
+Hierarchical mode cascade is tracked in #299.
+
 ## 3. Provides-Set Change Detection
 
 ### 3.1 Detection mechanism
@@ -41,11 +47,12 @@ Set<NodeType> effectiveProvides(DesiredStateGraph graph) {
 }
 ```
 
-Compare against the domain's `DomainRegistration.provides()`. The difference
-yields two sets:
+Compare against the domain's current effective provides from
+`tenantState.effectiveProvides().get(domainId)` (see §3.3 for tracking).
+The difference yields two sets:
 
-- **added**: types in the new graph not in the declared provides
-- **removed**: types in the declared provides not in the new graph
+- **added**: types in the new graph not in the previous effective provides
+- **removed**: types in the previous effective provides not in the new graph
 
 A `ProvidesChange` record captures this:
 
@@ -79,10 +86,11 @@ record TenantCompositionState(
 ) { ... }
 ```
 
-The `effectiveProvides` map is initialized from `DomainRegistration.provides()`
-at `initTenantState()` and updated after each recompilation (situation-triggered
-or cascade-triggered). Detection compares against the tenant-level effective
-provides, not the static registration.
+The `effectiveProvides` map is initialized from each domain's initial
+graph at `initTenantState()` (see §8.2) and updated after each
+recompilation (situation-triggered or cascade-triggered). Detection
+compares against the tenant-level effective provides, not the static
+registration.
 
 ## 4. CascadeRecompiler SPI
 
@@ -102,19 +110,34 @@ public interface CascadeRecompiler {
 
 ```java
 public record CascadeContext(
-    DomainId upstreamDomainId,
     Set<NodeType> addedTypes,
     Set<NodeType> removedTypes,
+    Map<DomainId, ProvidesChange> upstreamChanges,
     DesiredStateGraph currentDomainGraph,
+    ActualState actual,
     String tenancyId
 ) {}
 ```
 
 The downstream domain receives:
-- Which upstream domain changed
-- What types were added/removed
-- Its own current graph (not the composed graph)
-- The tenant ID
+- **addedTypes / removedTypes**: the union of all upstream changes that
+  affect this domain's `requires` set. These are the primary decision data
+  — the CascadeRecompiler acts on the aggregate set of type changes, not
+  individual upstream changes
+- **upstreamChanges**: per-upstream detail for cases where the adaptation
+  logic depends on which specific upstream changed (e.g., different
+  handling for infra vs. monitoring changes). Also valuable for diagnostics
+  and event data
+- **currentDomainGraph**: this domain's current graph (not the composed graph)
+- **actual**: the current `ActualState` snapshot, enabling state-aware
+  adaptation decisions (e.g., distinguishing PRESENT nodes that need
+  graceful deprovisioning from ABSENT nodes that can simply be removed)
+- **tenancyId**: the tenant ID
+
+The aggregated type sets handle diamond-shaped dependency graphs correctly:
+when domain C depends on both A and B, and both change their provides sets,
+C's CascadeRecompiler receives the union of all changes — no upstream
+change is silently dropped.
 
 ### 4.3 Registration
 
@@ -135,6 +158,12 @@ public record DomainRegistration(
 The builder gains `.cascadeRecompiler(CascadeRecompiler)`. Default is `null`
 (no cascade handling — fail-fast on broken requires).
 
+The compact constructor stores `cascadeRecompiler` as null directly — no
+conversion to a no-op sentinel. The cascade algorithm explicitly checks
+`if domain has no CascadeRecompiler` (null check), which preserves the
+fail-fast path as the default behavior. A no-op sentinel would suppress
+fail-fast, defeating the safety-by-default design.
+
 ### 4.4 Contract
 
 - Returns `Optional.empty()` if the domain can tolerate the upstream change
@@ -153,51 +182,66 @@ The builder gains `.cascadeRecompiler(CascadeRecompiler)`. Default is `null`
 After detecting a provides-set change for domain D:
 
 ```
-cascade(triggerDomain, initialChange, tenantState):
+cascade(triggerDomain, initialChange, tenantState, actual):
     visited = {triggerDomain}
-    // Map: domain → ProvidesChange from its upstream trigger
+    // Map: downstream → (upstream → ProvidesChange)
+    // Accumulates changes from all upstream domains that affect each downstream
     pending = {}
     for each downstream domain of triggerDomain
         whose requires ∩ (initialChange.added ∪ initialChange.removed) ≠ ∅:
-        pending[domain] = initialChange
+        pending[downstream][triggerDomain] = initialChange
 
     for domain in topologicalOrder:  // stable iteration over all domains
         if domain not in pending: continue
         if domain in visited: continue
         visited.add(domain)
 
-        upstreamChange = pending[domain]
-        affectedTypes = domain.requires ∩ (upstreamChange.added ∪ upstreamChange.removed)
-        if affectedTypes is empty: continue
+        upstreamChanges = pending[domain]  // Map<DomainId, ProvidesChange>
+
+        // Compute aggregated type sets from all upstream changes
+        addedTypes = union of all upstreamChanges.values().added ∩ domain.requires
+        removedTypes = union of all upstreamChanges.values().removed ∩ domain.requires
+        if addedTypes is empty and removedTypes is empty: continue
 
         if domain has no CascadeRecompiler:
-            if any required type is no longer provided by any domain:
-                throw IllegalStateException (fail-fast)
+            // Check if any required type is now unsatisfied (§5.4)
+            allProvided = union of tenantState.effectiveProvides for all domains
+            for each type in removedTypes:
+                if type not in allProvided:
+                    throw IllegalStateException (fail-fast)
             continue
 
-        context = CascadeContext(upstreamChange.domainId,
-                                 upstreamChange.added, upstreamChange.removed,
-                                 domain.currentGraph, tenancyId)
+        context = CascadeContext(addedTypes, removedTypes, upstreamChanges,
+                                 domain.currentGraph, actual, tenancyId)
         result = domain.cascadeRecompiler.recompile(context, factory)
 
         if result is present:
             update domain's DomainPhaseState with new result
-            update domain's effectiveProvides
-            newChange = detect provides change for domain
+            newEffective = effectiveProvides(domain.currentGraph)
+            newChange = detectProvidesChange(domain, newEffective, tenantState)
+            update domain's effectiveProvides in tenantState
             if newChange is not empty:
                 for each downstream domain of domain
                     whose requires ∩ (newChange.added ∪ newChange.removed) ≠ ∅:
-                    pending[downstream] = newChange
+                    pending[downstream][domain] = newChange
 
         // If result is empty: domain tolerates the change, no cascade
 ```
+
+The `pending` map uses a nested structure (`Map<DomainId, Map<DomainId,
+ProvidesChange>>`) to accumulate changes from multiple upstream domains.
+This correctly handles diamond-shaped dependency graphs: when domain C
+depends on both A and B, and both A and B change their provides sets, C's
+pending entry accumulates both changes. The CascadeRecompiler receives the
+aggregated type sets (union of all upstream additions/removals filtered to
+the domain's requires) plus per-upstream detail.
 
 The algorithm iterates in topological order over all registered domains,
 processing only those in the `pending` map. This ensures each domain is
 visited at most once, in the correct order relative to its upstream
 dependencies. When a domain's recompilation produces its own provides-set
-change, its downstream domains are added to `pending` with the new change
-context — they will be reached later in the topological iteration.
+change, its downstream domains accumulate the new change in `pending` —
+they will be reached later in the topological iteration.
 
 ### 5.2 Topological ordering
 
@@ -218,18 +262,50 @@ domains are always processed before their dependents.
 ### 5.4 Fail-fast fallback
 
 When a domain has no `CascadeRecompiler` and an upstream change removes
-a `NodeType` that the domain requires, and no other domain provides that
-type, the engine throws `IllegalStateException` with a descriptive message:
+a `NodeType` that the domain requires, the engine checks whether the type
+is still provided by any other domain:
 
+```java
+Set<NodeType> allProvided = tenantState.effectiveProvides().values().stream()
+    .flatMap(Set::stream)
+    .collect(Collectors.toSet());
+
+for (NodeType required : removedTypes) {
+    if (!allProvided.contains(required)) {
+        throw new IllegalStateException(
+            "Domain '" + domainId.value() + "' requires NodeType '"
+            + required.value() + "' but it was removed during cascade "
+            + "and no domain provides it. Domain '" + domainId.value()
+            + "' has no CascadeRecompiler to adapt. Register a "
+            + "CascadeRecompiler or ensure upstream domains preserve "
+            + "required types.");
+    }
+}
 ```
-Domain 'deployment' requires NodeType 'k8s-namespace' but upstream domain
-'infra' removed it during recompilation and domain 'deployment' has no
-CascadeRecompiler to adapt. Register a CascadeRecompiler or ensure the
-upstream domain's recompilation preserves required types.
-```
+
+If the removed type is still provided by another domain (possible in
+graphs with multiple providers across different type categories), the
+domain without a CascadeRecompiler is not affected and no error is thrown.
 
 This preserves the original §5.6.2 behavior as the default — cascade
 handling is opt-in.
+
+### 5.5 Lifecycle CompilationResult interaction
+
+If a `CascadeRecompiler` returns `CompilationResult.Lifecycle` (multi-phase),
+`DomainPhaseState.withResult(r)` resets `phaseIndex` to 0. The effective
+provides for the domain is computed from phase 0's graph only — it reflects
+what the domain contributes to the composed graph at the current phase.
+
+Types provided by later phases are not included in the effective provides
+until the domain advances to those phases. If a downstream domain requires
+a type that only appears in a later phase, the cascade algorithm will either
+trigger fail-fast (if the downstream has no CascadeRecompiler) or cascade
+(if it does). When the upstream domain later advances to the phase that
+provides the required type, `onReconciliationCycleCompleted` detects the
+phase advancement, updates the composed graph, and re-triggers provides-set
+detection — which may trigger another cascade to downstream domains that
+now have their requirements satisfied.
 
 ## 6. Integration with handleReplan()
 
@@ -243,21 +319,41 @@ public Optional<CompilationResult> handleReplan(...) {
             current = current.withPhase(domainId,
                 current.phases().get(domainId).withResult(result.get()));
 
-            // NEW: detect provides change
-            ProvidesChange change = detectProvidesChange(domainId, result.get(), current);
+            // Detect provides change against previous effective provides
+            Set<NodeType> newEffective =
+                effectiveProvides(current.phases().get(domainId).currentGraph());
+            ProvidesChange change = detectProvidesChange(domainId, newEffective, current);
+
             if (!change.isEmpty()) {
-                current = cascadeRecompilation(domainId, change, current, tenancyId, factory);
+                current = cascadeRecompilation(
+                    domainId, change, current, tenancyId, actual, factory);
             }
 
-            // Update effective provides in tenant state
-            current = current.withEffectiveProvides(domainId,
-                effectiveProvides(current.phases().get(domainId).currentGraph()));
-
+            // Update effective provides for trigger domain
+            current = current.withEffectiveProvides(domainId, newEffective);
             tenantStates.put(tenancyId, current);
+
+            // Recompose and apply — cascade is an internal detail
+            DesiredStateGraph composed = recompose(tenancyId, current);
+            updateDesired(tenancyId, CompilationResult.single(composed));
+
             return result;
         }
     }
 }
+```
+
+The `updateDesired()` call applies the composed graph (including all
+cascade results) to the downstream lifecycle/reconciliation infrastructure.
+The engine receives this callback at construction — in CDI environments
+this delegates to `LifecycleManager.updateDesired()`; in runtime-core
+tests it can be a no-op or test double.
+
+```java
+public CrossDomainCompositionEngine(
+        DesiredStateGraphFactory graphFactory,
+        ReconciliationEventEmitter eventEmitter,  // nullable
+        BiConsumer<String, CompilationResult> updateDesired) { ... }
 ```
 
 ### 6.2 Lock scope
@@ -269,12 +365,18 @@ correct because:
 - The lock scope is per-engine (not per-tenant), which is the existing
   constraint — cascade does not change this
 
-### 6.3 Return value
+### 6.3 Return value and caller contract
 
-`handleReplan()` returns the original triggering domain's `CompilationResult`,
-not the cascade's output. The caller (e.g., `DesiredStateReplanDispatch`)
-recomposes from the updated `TenantCompositionState` — the cascade results
-are reflected in the state, not the return value.
+`handleReplan()` returns the original triggering domain's `CompilationResult`
+as a signal that recompilation occurred. The composed result (including all
+cascade changes) is applied internally via `updateDesired()` — the caller
+does not need to recompose or call `LifecycleManager.updateDesired()`.
+
+This is consistent with the parent spec §5.6.1 and keeps cascade as an
+internal implementation detail. The caller's contract is unchanged: call
+`handleReplan()`, check the return value to know if recompilation happened.
+When composition is active, the caller MUST NOT independently call
+`lifecycleManager.updateDesired()` — the engine handles this.
 
 ## 7. CloudEvents
 
@@ -312,13 +414,50 @@ public record CascadeCompletedData(
 
 Event type: `io.casehub.desiredstate.composition.cascade-completed`
 
-### 7.3 Event emission
+### 7.3 CascadeDomainRecompiledData
+
+Emitted for each individual domain that is cascade-recompiled:
+
+```java
+public record CascadeDomainRecompiledData(
+    String tenancyId,
+    String triggerDomainId,
+    String recompiledDomainId,
+    Set<String> addedTypes,
+    Set<String> removedTypes,
+    boolean recompilerReturnedResult,
+    boolean providesChanged
+) {}
+```
+
+Event type: `io.casehub.desiredstate.composition.cascade-domain-recompiled`
+
+This enables operational debugging of individual cascade steps: which
+domain was recompiled, what types triggered it, whether the recompiler
+adapted (returned a result), and whether the adaptation changed the
+domain's own provides set (potentially cascading further).
+
+### 7.4 Event emission
 
 Events are emitted via the existing `ReconciliationEventEmitter` pattern.
-The composition engine receives an optional event emitter at construction
-(or via setter injection in CDI). If no emitter is configured, events are
-silently dropped (composition engine works in runtime-core, which has no
-CDI dependency).
+The composition engine receives an optional `ReconciliationEventEmitter`
+as a constructor parameter (nullable). If null, events are silently dropped.
+
+```java
+public CrossDomainCompositionEngine(
+        DesiredStateGraphFactory graphFactory,
+        ReconciliationEventEmitter eventEmitter,  // nullable
+        BiConsumer<String, CompilationResult> updateDesired) { ... }
+```
+
+`ReconciliationEventEmitter` gains three new methods:
+- `cascadeTriggered(CascadeTriggeredData)` → CloudEvent
+- `cascadeDomainRecompiled(CascadeDomainRecompiledData)` → CloudEvent
+- `cascadeCompleted(CascadeCompletedData)` → CloudEvent
+
+In Quarkus CDI (`runtime/`), the `ReconciliationEventEmitter` bean is
+passed to the engine via its CDI producer. In runtime-core tests, the
+emitter is null (or a test spy).
 
 ## 8. TenantCompositionState Changes
 
@@ -343,8 +482,30 @@ record TenantCompositionState(
 
 ### 8.2 Initialization
 
-`initTenantState()` initializes `effectiveProvides` from each domain's
-`DomainRegistration.provides()`.
+`initTenantState()` initializes `effectiveProvides` by extracting node
+types from each domain's initial graph — not from the static
+`DomainRegistration.provides()` declaration:
+
+```java
+public TenantCompositionState initTenantState() {
+    Map<DomainId, DomainPhaseState> phases = new LinkedHashMap<>();
+    Map<DomainId, Set<NodeType>> effective = new LinkedHashMap<>();
+    for (DomainId id : topologicalOrder) {
+        var reg = domainConfigs.get(id);
+        var phaseState = new DomainPhaseState(reg.compilationResult(), 0);
+        phases.put(id, phaseState);
+        effective.put(id, effectiveProvides(phaseState.currentGraph()));
+    }
+    return new TenantCompositionState(Map.copyOf(phases), Map.copyOf(effective));
+}
+```
+
+The graph is ground truth for change detection. The declaration is a
+contract hint used for startup validation (§4.2 of parent spec). If the
+initial graph contains node types beyond the declared provides (e.g., a
+monitoring sidecar), initializing from the declaration would cause
+spurious cascade triggers on the first recompilation — the extra types
+would be detected as "added" even though they were present all along.
 
 ### 8.3 Cross-domain edge recalculation
 
@@ -377,6 +538,9 @@ In `CrossDomainCompositionEngine` tests:
    no further cascade
 8. **Multiple downstream** — two domains both require the changed type →
    both get cascade
+9. **Diamond convergence** — A→B, A→C, B→D, C→D: A changes types,
+   cascade through B and C, D receives aggregated changes from both
+   upstream paths — no change dropped
 
 ### 9.2 Integration tests (runtime/)
 
@@ -397,17 +561,18 @@ the same runtime-core engine.
 
 ## 11. Non-Goals
 
-- **GoalCompiler re-invocation**: this design does not re-invoke
+- **GoalCompiler re-invocation** (#296): this design does not re-invoke
   `GoalCompiler.compile()` for cascade. `CascadeRecompiler` is a separate,
   lighter SPI that receives the change context. Full GoalCompiler
   integration is a potential future evolution.
-- **Cross-domain `SituationRecompiler` cascade**: cross-domain recompilers
-  (§5.6.3) already receive the full composed graph and can handle
-  cross-domain concerns directly. Cascade is for domain-scoped recompilers
-  whose output affects other domains.
-- **Automatic provides-set reconciliation**: the engine does not auto-heal
-  when provides change — it cascades to give domains the opportunity to
-  adapt. If no domain adapts and requires are broken, it fails fast.
+- **Cross-domain `SituationRecompiler` cascade** (#297): cross-domain
+  recompilers (§5.6.3) already receive the full composed graph and can
+  handle cross-domain concerns directly. Cascade is for domain-scoped
+  recompilers whose output affects other domains.
+- **Automatic provides-set reconciliation** (#298): the engine does not
+  auto-heal when provides change — it cascades to give domains the
+  opportunity to adapt. If no domain adapts and requires are broken,
+  it fails fast.
 
 ## References
 
