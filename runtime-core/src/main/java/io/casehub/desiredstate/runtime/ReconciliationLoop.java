@@ -360,7 +360,7 @@ public class ReconciliationLoop {
                                                    .orElseThrow(() -> new IllegalArgumentException(
                                                            "Version " + version + " not found for tenant " + tenancyId));
 
-        loop.rollbackInProgress = true;
+        loop.reconcileLock.lock();
         try {
             if (approvalGate != null) {
                 approvalGate.cancelPending(tenancyId);
@@ -387,7 +387,7 @@ public class ReconciliationLoop {
 
             loop.updateDesiredInternal(historical, "rollback", initiatedBy, false);
         } finally {
-            loop.rollbackInProgress = false;
+            loop.reconcileLock.unlock();
         }
     }
 
@@ -662,7 +662,7 @@ public class ReconciliationLoop {
         private volatile ScheduledFuture<?> requestedReconciliation;
         /** Single resync timer used when resyncOverride is set (test mode). */
         private volatile ScheduledFuture<?> resyncFuture;
-        volatile         boolean            rollbackInProgress;
+        private final java.util.concurrent.locks.ReentrantLock reconcileLock = new java.util.concurrent.locks.ReentrantLock();
         volatile         io.casehub.desiredstate.api.PlanContext pendingContext;
 
 
@@ -847,9 +847,10 @@ public class ReconciliationLoop {
          * Full-graph reconciliation. Used by event-driven path and initial reconciliation.
          */
         private void reconcile() {
-            if (rollbackInProgress) {
+            if (!reconcileLock.tryLock()) {
                 return;
             }
+            try {
             Tracer tracer = GlobalOpenTelemetry.getTracer(INSTRUMENTATION_NAME);
             Span reconcileSpan = tracer.spanBuilder("reconcile")
                                        .setAttribute(AttributeKey.stringKey("desiredstate.tenant.id"), tenancyId)
@@ -955,6 +956,9 @@ public class ReconciliationLoop {
             } finally {
                 reconcileSpan.end();
             }
+            } finally {
+                reconcileLock.unlock();
+            }
         }
 
         /**
@@ -962,6 +966,10 @@ public class ReconciliationLoop {
          * types and reconciles only those nodes. Used by interval-grouped timers.
          */
         private void reconcileTypes(Set<NodeType> types) {
+            if (!reconcileLock.tryLock()) {
+                return;
+            }
+            try {
             Tracer tracer = GlobalOpenTelemetry.getTracer(INSTRUMENTATION_NAME);
             Span reconcileSpan = tracer.spanBuilder("reconcile")
                     .setAttribute(AttributeKey.stringKey("desiredstate.tenant.id"), tenancyId)
@@ -1004,6 +1012,9 @@ public class ReconciliationLoop {
                         + " types " + types, e);
             } finally {
                 reconcileSpan.end();
+            }
+            } finally {
+                reconcileLock.unlock();
             }
         }
 
