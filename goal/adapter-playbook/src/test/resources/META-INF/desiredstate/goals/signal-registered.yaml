@@ -1,0 +1,19 @@
+playbook: "1.0"
+schema: goal
+---
+#@goal(signal-registered)
+#@description("Signal number registered and verified")
+#@requires(signal-cli-running, capability=signal-number)
+#@approval-required
+
+satisfied-when:
+  - command-check:
+      command: echo registered
+
+achieve:
+  - process:
+      command: signal-cli
+      args: [register]
+  - process:
+      command: signal-cli
+      args: [verify]
