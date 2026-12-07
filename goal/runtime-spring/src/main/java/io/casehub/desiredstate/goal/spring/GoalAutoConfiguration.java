@@ -1,6 +1,9 @@
 package io.casehub.desiredstate.goal.spring;
 
 import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.GoalInvalidationCheck;
+import io.casehub.desiredstate.goal.GoalInvalidationCheckRegistry;
+import io.casehub.desiredstate.goal.GoalInvalidationEngine;
 import io.casehub.desiredstate.goal.GoalPlanner;
 import io.casehub.desiredstate.goal.GoalRegistry;
 import io.casehub.desiredstate.goal.GoalResolutionStore;
@@ -53,6 +56,19 @@ public class GoalAutoConfiguration {
         return new InMemoryGoalResolutionStore();
     }
 
+    @Bean
+    @ConditionalOnMissingBean
+    public GoalInvalidationCheckRegistry goalInvalidationCheckRegistry(
+            List<GoalInvalidationCheck> checks) {
+        return new GoalInvalidationCheckRegistry(checks != null ? checks : List.of());
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public GoalInvalidationEngine goalInvalidationEngine(
+            GoalInvalidationCheckRegistry registry) {
+        return new GoalInvalidationEngine(registry);
+    }
 
     @Bean
     public GoalRegistryPopulator goalRegistryPopulator(GoalRegistry registry,

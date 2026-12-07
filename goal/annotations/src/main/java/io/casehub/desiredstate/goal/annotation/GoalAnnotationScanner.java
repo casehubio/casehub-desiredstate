@@ -1,7 +1,9 @@
 package io.casehub.desiredstate.goal.annotation;
 
 import io.casehub.desiredstate.goal.ConditionProbe;
+import io.casehub.desiredstate.goal.ConsumedOutput;
 import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.GoalOutput;
 import io.casehub.desiredstate.goal.GoalRequirement;
 
 import java.util.ArrayList;
@@ -28,11 +30,23 @@ public class GoalAnnotationScanner {
             builder.provides(Set.copyOf(Arrays.asList(provides.value())));
         }
 
+        Outputs outputs = goalClass.getAnnotation(Outputs.class);
+        if (outputs != null) {
+            builder.outputs(Arrays.stream(outputs.value()).map(GoalOutput::new).toList());
+        }
+
         Requires requires = goalClass.getAnnotation(Requires.class);
+        Consumes[] consumesAnnotations = goalClass.getAnnotationsByType(Consumes.class);
+        Map<String, List<ConsumedOutput>> consumesByReq = new LinkedHashMap<>();
+        for (Consumes c : consumesAnnotations) {
+            consumesByReq.computeIfAbsent(c.requirement(), k -> new ArrayList<>())
+                         .add(new ConsumedOutput(c.output(), c.impact()));
+        }
         if (requires != null) {
             List<GoalRequirement> reqs = new ArrayList<>();
             for (String req : requires.value()) {
-                reqs.add(GoalRequirement.named(req));
+                List<ConsumedOutput> consumes = consumesByReq.getOrDefault(req, List.of());
+                reqs.add(GoalRequirement.named(req, consumes));
             }
             builder.requires(reqs);
         }
