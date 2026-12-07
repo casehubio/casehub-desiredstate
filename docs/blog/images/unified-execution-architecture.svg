@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arr" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+  </defs>
+
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1e293b">Unified Execution: Detection at Goal Layer, Repair at DS Layer</text>
+
+  <!-- Goal layer box -->
+  <rect x="20" y="50" width="680" height="150" rx="10" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.5"/>
+  <text x="40" y="72" font-weight="700" fill="#1e40af" font-size="14">Goal Layer (planning + detection)</text>
+
+  <rect x="40" y="85" width="150" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="115" y="110" text-anchor="middle" fill="#1e40af">ResolutionStore</text>
+
+  <rect x="230" y="85" width="150" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="305" y="110" text-anchor="middle" fill="#1e40af">InvalidationEngine</text>
+
+  <rect x="420" y="85" width="130" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="485" y="110" text-anchor="middle" fill="#1e40af">GoalResolver</text>
+
+  <rect x="40" y="145" width="150" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="115" y="170" text-anchor="middle" fill="#1e40af">CDI Decorator</text>
+
+  <rect x="230" y="145" width="150" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="305" y="170" text-anchor="middle" fill="#1e40af">Observer</text>
+
+  <rect x="420" y="145" width="130" height="40" rx="6" fill="white" stroke="#3b82f6"/>
+  <text x="485" y="170" text-anchor="middle" fill="#1e40af">GraphCompiler</text>
+
+  <!-- Arrows within goal layer -->
+  <line x1="190" y1="105" x2="228" y2="105" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="380" y1="105" x2="418" y2="105" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="200" y="98" font-size="10" fill="#64748b">change</text>
+  <text x="390" y="98" font-size="10" fill="#64748b">re-plan</text>
+
+  <!-- Bridge -->
+  <rect x="560" y="145" width="130" height="40" rx="6" fill="#fef3c7" stroke="#f59e0b"/>
+  <text x="625" y="170" text-anchor="middle" fill="#92400e">updateDesired()</text>
+  <line x1="550" y1="165" x2="558" y2="165" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+
+  <!-- DS layer box -->
+  <rect x="20" y="230" width="680" height="170" rx="10" fill="#f0fdf4" stroke="#86efac" stroke-width="1.5"/>
+  <text x="40" y="252" font-weight="700" fill="#166534" font-size="14">DS Runtime (execution)</text>
+
+  <rect x="40" y="270" width="170" height="40" rx="6" fill="white" stroke="#16a34a"/>
+  <text x="125" y="295" text-anchor="middle" fill="#166534">TransitionPlanner</text>
+
+  <rect x="250" y="270" width="170" height="40" rx="6" fill="white" stroke="#16a34a"/>
+  <text x="335" y="295" text-anchor="middle" fill="#166534">ReconciliationLoop</text>
+
+  <rect x="460" y="270" width="170" height="40" rx="6" fill="white" stroke="#16a34a"/>
+  <text x="545" y="295" text-anchor="middle" fill="#166534">NodeProvisioner</text>
+
+  <line x1="210" y1="290" x2="248" y2="290" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <line x1="420" y1="290" x2="458" y2="290" stroke="#475569" stroke-width="1.5" marker-end="url(#arr)"/>
+  <text x="225" y="283" font-size="10" fill="#64748b">diff</text>
+  <text x="435" y="283" font-size="10" fill="#64748b">execute</text>
+
+  <!-- Bridge arrow down -->
+  <line x1="625" y1="185" x2="625" y2="228" stroke="#f59e0b" stroke-width="2" marker-end="url(#arr)"/>
+  <text x="635" y="210" font-size="11" fill="#92400e" font-weight="600">new graph</text>
+
+  <!-- Labels -->
+  <text x="125" y="340" text-anchor="middle" font-size="11" fill="#64748b">prune old nodes</text>
+  <text x="335" y="340" text-anchor="middle" font-size="11" fill="#64748b">fault handling</text>
+  <text x="545" y="340" text-anchor="middle" font-size="11" fill="#64748b">provision new nodes</text>
+
+  <!-- Key insight -->
+  <rect x="40" y="360" width="650" height="30" rx="6" fill="#fef9c3" stroke="#facc15"/>
+  <text x="365" y="380" text-anchor="middle" font-size="12" fill="#854d0e" font-weight="600">One execution loop. Goal layer detects + re-plans. DS runtime repairs. No duplication.</text>
+</svg>

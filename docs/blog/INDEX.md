@@ -11,3 +11,4 @@
 | [2026-12-01-mdp07-the-chain-nobody-traced.md](2026-12-01-mdp07-the-chain-nobody-traced.md) | 2026-12-01 | Four-batch annotation implementation, the deferral that exposed missing architecture, and two wiring gaps the review caught |
 | [2026-12-05-mdp01-tests-that-teach.md](2026-12-05-mdp01-tests-that-teach.md) | 2026-12-05 | Restructured 40 GOAP planner tests from class-per-type into themed learning suites with relatable domains |
 | [2026-12-06-mdp01-the-planner-remembers.md](2026-12-06-mdp01-the-planner-remembers.md) | 2026-12-06 | GoalResolutionStore wired into backward chaining and GOAP planners, JPA persistence added |
+| [2026-12-07-mdp02-when-the-graph-learns-to-forget.md](2026-12-07-mdp02-when-the-graph-learns-to-forget.md) | 2026-12-07 | Causal links on goal edges — per-value invalidation cascade with unified execution architecture |
