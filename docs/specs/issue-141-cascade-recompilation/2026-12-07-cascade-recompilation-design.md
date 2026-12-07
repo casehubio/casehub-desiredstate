@@ -153,40 +153,51 @@ The builder gains `.cascadeRecompiler(CascadeRecompiler)`. Default is `null`
 After detecting a provides-set change for domain D:
 
 ```
-cascade(changedDomain, providesChange, tenantState):
-    visited = {changedDomain}
-    queue = downstream domains of changedDomain whose requires
-            intersect providesChange.added ∪ providesChange.removed
+cascade(triggerDomain, initialChange, tenantState):
+    visited = {triggerDomain}
+    // Map: domain → ProvidesChange from its upstream trigger
+    pending = {}
+    for each downstream domain of triggerDomain
+        whose requires ∩ (initialChange.added ∪ initialChange.removed) ≠ ∅:
+        pending[domain] = initialChange
 
-    while queue is not empty:
-        domain = queue.removeFirst()  // topological order
+    for domain in topologicalOrder:  // stable iteration over all domains
+        if domain not in pending: continue
         if domain in visited: continue
         visited.add(domain)
 
-        affectedTypes = domain.requires ∩ (providesChange.added ∪ providesChange.removed)
+        upstreamChange = pending[domain]
+        affectedTypes = domain.requires ∩ (upstreamChange.added ∪ upstreamChange.removed)
         if affectedTypes is empty: continue
 
         if domain has no CascadeRecompiler:
-            // Check if requires are still satisfiable
             if any required type is no longer provided by any domain:
                 throw IllegalStateException (fail-fast)
-            continue  // requires still satisfied, no recompilation needed
+            continue
 
-        context = CascadeContext(changedDomain, added, removed,
+        context = CascadeContext(upstreamChange.domainId,
+                                 upstreamChange.added, upstreamChange.removed,
                                  domain.currentGraph, tenancyId)
         result = domain.cascadeRecompiler.recompile(context, factory)
 
         if result is present:
             update domain's DomainPhaseState with new result
-            newProvidesChange = detect provides change for domain
-            if newProvidesChange is not empty:
-                // Transitive cascade — this domain also changed
-                add downstream domains of domain to queue
-                changedDomain = domain  // context shifts
-                providesChange = newProvidesChange
+            update domain's effectiveProvides
+            newChange = detect provides change for domain
+            if newChange is not empty:
+                for each downstream domain of domain
+                    whose requires ∩ (newChange.added ∪ newChange.removed) ≠ ∅:
+                    pending[downstream] = newChange
 
         // If result is empty: domain tolerates the change, no cascade
 ```
+
+The algorithm iterates in topological order over all registered domains,
+processing only those in the `pending` map. This ensures each domain is
+visited at most once, in the correct order relative to its upstream
+dependencies. When a domain's recompilation produces its own provides-set
+change, its downstream domains are added to `pending` with the new change
+context — they will be reached later in the topological iteration.
 
 ### 5.2 Topological ordering
 
@@ -339,12 +350,12 @@ record TenantCompositionState(
 
 After cascade completes, `addCrossDomainEdges()` must use the effective
 provides (from `TenantCompositionState`) rather than the static
-`DomainRegistration.provides()`. This is already the case in the current
-implementation — `addCrossDomainEdges()` iterates `domainConfigs.provides()`
-to build the `providerOf` map, but nodes are matched by scanning the actual
-graph. However, the `providerOf` map should use effective provides for
-correctness after cascade. This requires passing `effectiveProvides` to
-`addCrossDomainEdges()` or having it use the tenant state.
+`DomainRegistration.provides()`. Currently `addCrossDomainEdges()` builds
+a `providerOf` map from `domainConfigs.provides()` — this must change to
+use `tenantState.effectiveProvides()`. The method already receives
+`TenantCompositionState` as a parameter, so the fix is straightforward:
+replace `domainConfigs.get(id).provides()` with
+`tenantState.effectiveProvides().get(id)` in the `providerOf` loop.
 
 ## 9. Test Strategy
 
