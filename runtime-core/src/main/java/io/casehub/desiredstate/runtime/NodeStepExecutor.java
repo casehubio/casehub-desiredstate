@@ -28,6 +28,8 @@ import io.casehub.desiredstate.api.RollbackRetryPolicy;
 
 import java.time.Duration;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
@@ -36,6 +38,7 @@ public class NodeStepExecutor {
 
     private static final Logger LOG = Logger.getLogger(NodeStepExecutor.class.getName());
     private static final String INSTRUMENTATION_NAME = "io.casehub.desiredstate";
+    private static final ExecutorService TIMEOUT_EXECUTOR = Executors.newVirtualThreadPerTaskExecutor();
 
     private final NodeProvisionerRouter router;
     private final HumanNodeHandler humanNodeHandler;
@@ -367,7 +370,7 @@ public class NodeStepExecutor {
             return router.deprovision(node, context);
         }
         try {
-            return CompletableFuture.supplyAsync(() -> router.deprovision(node, context))
+            return CompletableFuture.supplyAsync(() -> router.deprovision(node, context), TIMEOUT_EXECUTOR)
                 .get(retryPolicy.stepTimeout().toMillis(), TimeUnit.MILLISECONDS);
         } catch (TimeoutException e) {
             span.setStatus(StatusCode.ERROR, "deprovision timed out");
