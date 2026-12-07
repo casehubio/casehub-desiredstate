@@ -67,18 +67,40 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
     DesiredStateGraphFactory graphFactory() { return graphFactory; }
     void markComposed() { this.composed = true; }
 
+    static Set<NodeType> effectiveProvides(DesiredStateGraph graph) {
+        return graph.nodes().values().stream()
+                    .map(DesiredNode::type)
+                    .collect(java.util.stream.Collectors.toSet());
+    }
+
+    ProvidesChange detectProvidesChange(
+            DomainId domainId, Set<NodeType> newEffective,
+            TenantCompositionState state) {
+        Set<NodeType> previous = state.effectiveProvides().get(domainId);
+        if (previous == null) {previous = Set.of();}
+        var added = new LinkedHashSet<>(newEffective);
+        added.removeAll(previous);
+        var removed = new LinkedHashSet<>(previous);
+        removed.removeAll(newEffective);
+        return new ProvidesChange(domainId, added, removed);
+    }
+
+
     public void compose() {
         validate();
         composed = true;
     }
 
     public TenantCompositionState initTenantState() {
-        Map<DomainId, DomainPhaseState> phases = new LinkedHashMap<>();
+        Map<DomainId, DomainPhaseState> phases    = new LinkedHashMap<>();
+        Map<DomainId, Set<NodeType>>    effective = new LinkedHashMap<>();
         for (DomainId id : topologicalOrder) {
-            var reg = domainConfigs.get(id);
-            phases.put(id, new DomainPhaseState(reg.compilationResult(), 0));
+            var reg        = domainConfigs.get(id);
+            var phaseState = new DomainPhaseState(reg.compilationResult(), 0);
+            phases.put(id, phaseState);
+            effective.put(id, effectiveProvides(phaseState.currentGraph()));
         }
-        return new TenantCompositionState(Map.copyOf(phases));
+        return new TenantCompositionState(Map.copyOf(phases), Map.copyOf(effective));
     }
 
 
