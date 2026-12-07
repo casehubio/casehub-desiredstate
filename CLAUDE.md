@@ -244,8 +244,14 @@ mvn --batch-mode deploy -DskipTests   # CI only — requires GITHUB_TOKEN
 | `NodeSuspendedData` | CloudEvent data — per-node suspend |
 | `NodeResumedData` | CloudEvent data — per-node resume |
 | `NodeRollbackInitiatedData` | CloudEvent data — per-node rollback with `nodeId`, `fromVersion`, `toVersion`, `initiatedBy`, `rollbackId` |
-| `DesiredStateEventTypes` | CloudEvent type URI constants for `io.casehub.desiredstate.*` namespace. Includes `NODE_ALREADY_CONVERGED`, `NODE_DRIFT_EXEMPTED`, `LIFECYCLE_STATE_ENTERED`, `LIFECYCLE_STATE_EXITED`, `PLAN_AWAITING_APPROVAL`, `PLAN_APPROVED`, `PLAN_REJECTED`, `PLAN_INVALIDATED`, `NODE_ROLLBACK_INITIATED` |
-| `NodeLifecycleState` | Enum — `ABSENT`, `PROVISIONING`, `PRESENT`, `DRIFTED`, `DEPROVISIONING`, `SUSPENDING`, `SUSPENDED`, `RESUMING`. `isTransient()` for transient states. `fromNodeStatus(NodeStatus)` for mapping from actual state |
+| `RollbackManuallyResolvedData` | CloudEvent data — manual rollback resolution with `nodeId`, `resolution`, `resolvedBy`, `timestamp` |
+| `RollbackCheckpoint` | Record — `rollbackId`, `fromVersion`, `toVersion`, `initiatedBy`, `startedAt`. Persisted per-tenant for crash recovery |
+| `RollbackCheckpointStore` | SPI — `save(tenancyId, RollbackCheckpoint)`, `load(tenancyId)`, `clear(tenancyId)`. Pluggable checkpoint storage. Default: `InMemoryRollbackCheckpointStore` |
+| `InMemoryRollbackCheckpointStore` | Default `RollbackCheckpointStore` — `ConcurrentHashMap` with `tenancyId` key. Thread-safe. In `api/` |
+| `DefaultRollbackCheckpointStore` | `@DefaultBean @ApplicationScoped` — CDI fallback wrapping `InMemoryRollbackCheckpointStore` |
+| `RollbackResolution` | Enum — `MANUALLY_RESOLVED`, `SKIP_CLEANUP`, `FORCE_ABSENT`. Operator resolution for rollback-failed nodes |
+| `DesiredStateEventTypes` | CloudEvent type URI constants for `io.casehub.desiredstate.*` namespace. Includes `NODE_ALREADY_CONVERGED`, `NODE_DRIFT_EXEMPTED`, `LIFECYCLE_STATE_ENTERED`, `LIFECYCLE_STATE_EXITED`, `PLAN_AWAITING_APPROVAL`, `PLAN_APPROVED`, `PLAN_REJECTED`, `PLAN_INVALIDATED`, `NODE_ROLLBACK_INITIATED`, `ROLLBACK_MANUALLY_RESOLVED` |
+| `NodeLifecycleState` | Enum — `ABSENT`, `PROVISIONING`, `PRESENT`, `DRIFTED`, `DEPROVISIONING`, `SUSPENDING`, `SUSPENDED`, `RESUMING`, `ROLLING_BACK`, `ROLLBACK_FAILED`. `isTransient()` for transient states. `fromNodeStatus(NodeStatus)` for mapping from actual state |
 | `TransitionAction` | Sealed interface — `EmitEvent(String eventType)`. Domain-declared actions fired on lifecycle state transitions |
 | `NodeLifecycleDefinition` | Record — `nodeType`, `transitions` (Set of from→to), `onEnter`/`onExit` action maps. `supportsSuspendResume()`, `validate()` for build-time checking |
 | `LifecycleStateEnteredData`, `LifecycleStateExitedData` | CloudEvent data records for lifecycle state transitions. `tenancyId`, `nodeId`, `nodeType`, `state`, `previousState`/`nextState`, `customEventType` |
