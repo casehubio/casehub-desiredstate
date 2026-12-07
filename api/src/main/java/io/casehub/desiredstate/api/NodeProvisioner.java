@@ -42,6 +42,16 @@ public interface NodeProvisioner {
     default Duration resyncInterval() { return Duration.ofMinutes(5); }
 
     ProvisionResult provision(DesiredNode node, ProvisionContext context);
+
+    /**
+     * Remove or roll back a node. Implementations must be idempotent: calling
+     * deprovision multiple times for the same node must be safe. If the resource
+     * is already absent, return {@link DeprovisionResult.Success}.
+     *
+     * <p>The runtime may re-execute deprovision after crashes, retries, or
+     * concurrent reconciliation cycles. Destructive actions (deleting data,
+     * deregistering services) must guard against double execution.
+     */
     DeprovisionResult deprovision(DesiredNode node, DeprovisionContext context);
 
     default SuspendResult suspend(DesiredNode node, SuspendContext context) {
