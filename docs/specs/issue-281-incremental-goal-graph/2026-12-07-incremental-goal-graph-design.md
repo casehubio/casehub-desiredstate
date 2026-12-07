@@ -522,9 +522,12 @@ public class ResolutionChangeDecorator implements GoalResolutionStore {
     }
 
     private static boolean hasChanged(Resolution old, Resolution current) {
-        // Fire on provider change OR output value change
-        return !old.selectedGoalName().equals(current.selectedGoalName())
-               || !old.outputValues().equals(current.outputValues());
+        // Provider change → always fire
+        if (!old.selectedGoalName().equals(current.selectedGoalName())) return true;
+        // Initial population (empty → populated) → not a change, skip
+        if (old.outputValues().isEmpty()) return false;
+        // Output value change (populated → different values) → fire
+        return !old.outputValues().equals(current.outputValues());
     }
 
     public static void suppressCascade(Runnable bulkOperation) {
@@ -765,7 +768,24 @@ case GoalRequirement.Capability cap -> {
 }
 ```
 
-**GOAP path**: The GOAP action sequence produces a linear chain. Create `GoalEdge` objects from the linear ordering, using the original `GoalRequirement` from the goal definition (fall back to `GoalRequirement.named()` with empty consumes for GOAP-inferred edges).
+**GOAP path**: The GOAP action sequence produces a linear chain (C → B → A). For each edge from `previousGoal` to `action.name()`, look up the downstream goal's `GoalDefinition.requires()` to find the matching declared requirement:
+
+```java
+String previousGoal = null;
+for (GoapAction action : plan) {
+    GoalDefinition goal = registry.resolve(action.name()).orElse(null);
+    if (goal != null) {
+        resolved.add(new ResolvedGoal(goal, false));
+        if (previousGoal != null) {
+            GoalRequirement matchingReq = findMatchingRequirement(goal, previousGoal, registry);
+            edges.add(new GoalEdge(previousGoal, action.name(), matchingReq));
+        }
+        previousGoal = action.name();
+    }
+}
+```
+
+`findMatchingRequirement()` searches the downstream goal's `requires` list for a `Named` whose `goalName` matches `previousGoal`, or a `Capability` whose resolved provider matches `previousGoal`. If no declared requirement matches (GOAP inferred a dependency not in the goal's `requires`), fall back to `GoalRequirement.named(previousGoal)` with empty consumes (Tier 1 — conservative, no cascade). This preserves declared invalidation semantics for edges that correspond to explicit requirements, while keeping GOAP-inferred edges safe.
 
 Both paths produce `new ResolvedGoalGraph(resolved, edges)` using the two-arg backward-compatible constructor.
 
@@ -835,6 +855,8 @@ Per-output `ImpactKind` determines the response:
 | ForEach generated instances | Template parent changes → all generated instances evaluated |
 | Empty consumes (Tier 1) | No cascade for ordering-only edges |
 | No prior resolution | First resolution store → no event (no old resolution) |
+| Initial output population | Empty outputValues → populated → no cascade (not a change) |
+| Output value reset | Populated → empty → fires cascade (value removal) |
 
 ## Migration
 
