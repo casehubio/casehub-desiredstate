@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 420" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <!-- Background -->
+  <rect width="720" height="420" fill="#fafafa" rx="8"/>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1a1a2e">Rollback Execution Path — Before vs After</text>
+
+  <!-- BEFORE column -->
+  <rect x="20" y="48" width="330" height="355" rx="6" fill="#fff0f0" stroke="#e74c3c" stroke-width="1.5"/>
+  <text x="185" y="70" text-anchor="middle" font-size="14" font-weight="600" fill="#c0392b">Before</text>
+
+  <rect x="40" y="85" width="290" height="36" rx="4" fill="#fff" stroke="#ddd"/>
+  <text x="185" y="108" text-anchor="middle" fill="#333">GoalNodeProvisioner.deprovision()</text>
+
+  <line x1="185" y1="121" x2="185" y2="140" stroke="#999" stroke-width="1.5"/>
+  <polygon points="185,145 180,138 190,138" fill="#999"/>
+
+  <rect x="40" y="148" width="290" height="36" rx="4" fill="#fff" stroke="#ddd"/>
+  <text x="185" y="171" text-anchor="middle" fill="#333">Run all steps as single BlockStep</text>
+
+  <line x1="185" y1="184" x2="185" y2="203" stroke="#999" stroke-width="1.5"/>
+  <polygon points="185,208 180,201 190,201" fill="#999"/>
+
+  <!-- Failure path - swallowed -->
+  <rect x="40" y="211" width="290" height="36" rx="4" fill="#fde8e8" stroke="#e74c3c"/>
+  <text x="185" y="234" text-anchor="middle" fill="#c0392b">catch(Exception) → log warning</text>
+
+  <line x1="185" y1="247" x2="185" y2="266" stroke="#999" stroke-width="1.5"/>
+  <polygon points="185,271 180,264 190,264" fill="#999"/>
+
+  <rect x="40" y="274" width="290" height="36" rx="4" fill="#fde8e8" stroke="#e74c3c"/>
+  <text x="185" y="297" text-anchor="middle" fill="#c0392b" font-weight="600">return Success() — always</text>
+
+  <text x="185" y="330" text-anchor="middle" font-size="11" fill="#999">No retry · No per-step events</text>
+  <text x="185" y="346" text-anchor="middle" font-size="11" fill="#999">No lifecycle states · No timeout</text>
+  <text x="185" y="362" text-anchor="middle" font-size="11" fill="#999">No idempotency contract</text>
+
+  <!-- AFTER column -->
+  <rect x="370" y="48" width="330" height="355" rx="6" fill="#f0fff0" stroke="#27ae60" stroke-width="1.5"/>
+  <text x="535" y="70" text-anchor="middle" font-size="14" font-weight="600" fill="#1e8449">After</text>
+
+  <rect x="390" y="85" width="290" height="36" rx="4" fill="#fff" stroke="#ddd"/>
+  <text x="535" y="108" text-anchor="middle" fill="#333">GoalNodeProvisioner.deprovision()</text>
+
+  <line x1="535" y1="121" x2="535" y2="140" stroke="#999" stroke-width="1.5"/>
+  <polygon points="535,145 530,138 540,138" fill="#999"/>
+
+  <rect x="390" y="148" width="290" height="36" rx="4" fill="#e8f8e8" stroke="#27ae60"/>
+  <text x="535" y="171" text-anchor="middle" fill="#1e8449">Run each step individually + callback</text>
+
+  <line x1="535" y1="184" x2="535" y2="203" stroke="#999" stroke-width="1.5"/>
+  <polygon points="535,208 530,201 540,201" fill="#999"/>
+
+  <rect x="390" y="211" width="290" height="36" rx="4" fill="#e8f8e8" stroke="#27ae60"/>
+  <text x="535" y="234" text-anchor="middle" fill="#1e8449">Propagate Failed / return Success</text>
+
+  <line x1="535" y1="247" x2="535" y2="266" stroke="#999" stroke-width="1.5"/>
+  <polygon points="535,271 530,264 540,264" fill="#999"/>
+
+  <rect x="390" y="274" width="140" height="36" rx="4" fill="#e8f8e8" stroke="#27ae60"/>
+  <text x="460" y="297" text-anchor="middle" fill="#1e8449" font-size="11">Retry + backoff</text>
+
+  <rect x="540" y="274" width="140" height="36" rx="4" fill="#e8f8e8" stroke="#27ae60"/>
+  <text x="610" y="297" text-anchor="middle" fill="#1e8449" font-size="11">Timeout guard</text>
+
+  <text x="535" y="330" text-anchor="middle" font-size="11" fill="#1e8449">ROLLING_BACK → ABSENT (success)</text>
+  <text x="535" y="346" text-anchor="middle" font-size="11" fill="#1e8449">ROLLING_BACK → ROLLBACK_FAILED (failure)</text>
+  <text x="535" y="362" text-anchor="middle" font-size="11" fill="#1e8449">ROLLBACK_FAILED → ROLLING_BACK (retry)</text>
+</svg>

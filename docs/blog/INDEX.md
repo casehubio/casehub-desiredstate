@@ -13,3 +13,4 @@
 | [2026-12-06-mdp01-the-planner-remembers.md](2026-12-06-mdp01-the-planner-remembers.md) | 2026-12-06 | GoalResolutionStore wired into backward chaining and GOAP planners, JPA persistence added |
 | [2026-12-07-mdp02-when-the-graph-learns-to-forget.md](2026-12-07-mdp02-when-the-graph-learns-to-forget.md) | 2026-12-07 | Causal links on goal edges — per-value invalidation cascade with unified execution architecture |
 | [2026-12-07-mdp02-when-goals-undo.md](2026-12-07-mdp02-when-goals-undo.md) | 2026-12-07 | Declarative rollback for goals with side effects — timing trap of embedding output values at compile time |
+| [2026-12-07-mdp03-the-rollback-that-always-succeeded.md](2026-12-07-mdp03-the-rollback-that-always-succeeded.md) | 2026-12-07 | Hardening the rollback execution path — silent failure swallowing, lifecycle states, per-step events, idempotency, retry with backoff |
