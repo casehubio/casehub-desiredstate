@@ -16,6 +16,7 @@ import io.casehub.desiredstate.api.GlobalReconciliationListener;
 import io.casehub.desiredstate.api.GraphMutation;
 import io.casehub.desiredstate.api.InMemoryExemptionStore;
 import io.casehub.desiredstate.api.InMemoryReconciliationStateStore;
+import io.casehub.desiredstate.api.InMemoryRollbackCheckpointStore;
 import io.casehub.desiredstate.api.MergedEventSource;
 import io.casehub.desiredstate.api.NodeAlreadyConvergedData;
 import io.casehub.desiredstate.api.NodeDriftExemptedData;
@@ -33,6 +34,8 @@ import io.casehub.desiredstate.api.ReconciliationCompletedData;
 import io.casehub.desiredstate.api.ReconciliationListener;
 import io.casehub.desiredstate.api.ReconciliationStateStore;
 import io.casehub.desiredstate.api.RevertCondition;
+import io.casehub.desiredstate.api.RollbackCheckpoint;
+import io.casehub.desiredstate.api.RollbackCheckpointStore;
 import io.casehub.desiredstate.api.StepAction;
 import io.casehub.desiredstate.api.StepOutcome;
 import io.casehub.desiredstate.api.TargetStatus;
@@ -125,6 +128,7 @@ public class ReconciliationLoop {
     private final io.casehub.desiredstate.api.LifecycleCanceller lifecycleCanceller;
     private final io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider;
     private final Consumer<Runnable>                                     schedulerContextRunner;
+    private final RollbackCheckpointStore                                rollbackCheckpointStore;
 
 
     private final int                      nodeOutcomesThreshold;
@@ -141,7 +145,7 @@ public class ReconciliationLoop {
             MergedEventSource mergedEventSource) {
         this(planner, executor, actualStateAdapterRouter, faultPolicyEngine, mergedEventSource,
              null, DEFAULT_DEBOUNCE, DEFAULT_RESYNC, null, null, List.of(), null,
-             ReconciliationCompletedData.NODE_OUTCOMES_THRESHOLD, null, null, null, null, null, null, null);
+             ReconciliationCompletedData.NODE_OUTCOMES_THRESHOLD, null, null, null, null, null, null, null, null);
     }
 
 
@@ -167,7 +171,7 @@ public class ReconciliationLoop {
         this(planner, executor, actualStateAdapterRouter, faultPolicyEngine, mergedEventSource,
              router, debounceWindow, resyncOverride, cloudEventSink, cbrTracker, globalListeners,
              reconciliationStateStore, nodeOutcomesThreshold, driftPolicyEngine, exemptionStore,
-             approvalGate, historyStore, lifecycleCanceller, null, null);
+             approvalGate, historyStore, lifecycleCanceller, null, null, null);
     }
 
     public ReconciliationLoop(
@@ -190,7 +194,8 @@ public class ReconciliationLoop {
             io.casehub.desiredstate.api.DesiredStateHistoryStore historyStore,
             io.casehub.desiredstate.api.LifecycleCanceller lifecycleCanceller,
             io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider,
-            Consumer<Runnable> schedulerContextRunner) {
+            Consumer<Runnable> schedulerContextRunner,
+            RollbackCheckpointStore rollbackCheckpointStore) {
         this.planner                  = planner;
         this.executor                 = executor;
         this.actualStateAdapterRouter = actualStateAdapterRouter;
@@ -212,6 +217,7 @@ public class ReconciliationLoop {
         this.lifecycleCanceller       = lifecycleCanceller;
         this.preferenceProvider       = preferenceProvider;
         this.schedulerContextRunner   = schedulerContextRunner != null ? schedulerContextRunner : Runnable::run;
+        this.rollbackCheckpointStore = rollbackCheckpointStore != null ? rollbackCheckpointStore : new InMemoryRollbackCheckpointStore();
 
         int poolSize = computeSchedulerPoolSize();
         this.scheduler = Executors.newScheduledThreadPool(poolSize, r -> {
@@ -367,6 +373,9 @@ public class ReconciliationLoop {
                                               .mapToLong(io.casehub.desiredstate.api.HistoryEntry::version).max().orElse(0);
 
             String rollbackId = java.util.UUID.randomUUID().toString();
+
+            rollbackCheckpointStore.save(tenancyId, new RollbackCheckpoint(
+                    rollbackId, currentVersion, version, initiatedBy, Instant.now()));
 
             cloudEventSink.accept(eventEmitter.rollbackInitiated(
                     new io.casehub.desiredstate.api.RollbackInitiatedData(
@@ -527,6 +536,7 @@ public class ReconciliationLoop {
         private       io.casehub.desiredstate.api.LifecycleCanceller lifecycleCanceller;
         private       io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider;
         private       Consumer<Runnable>                                     schedulerContextRunner;
+        private       RollbackCheckpointStore                                rollbackCheckpointStore;
 
 
         private Builder(TransitionPlanner planner, TransitionExecutor executor,
@@ -617,6 +627,11 @@ public class ReconciliationLoop {
             return this;
         }
 
+        public Builder rollbackCheckpointStore(RollbackCheckpointStore rollbackCheckpointStore) {
+            this.rollbackCheckpointStore = rollbackCheckpointStore;
+            return this;
+        }
+
 
         public ReconciliationLoop build() {
             return new ReconciliationLoop(planner, executor, actualStateAdapterRouter,
@@ -625,7 +640,7 @@ public class ReconciliationLoop {
                                           reconciliationStateStore, nodeOutcomesThreshold,
                                           driftPolicyEngine, exemptionStore, approvalGate,
                                           historyStore, lifecycleCanceller, preferenceProvider,
-                                          schedulerContextRunner);
+                                          schedulerContextRunner, rollbackCheckpointStore);
         }
     }
 
@@ -665,6 +680,13 @@ public class ReconciliationLoop {
         }
 
         void start() {
+            // Restore rollback context from checkpoint if crash recovery
+            rollbackCheckpointStore.load(tenancyId).ifPresent(cp ->
+                this.pendingContext = new io.casehub.desiredstate.api.PlanContext.Rollback(
+                        cp.fromVersion(), cp.toVersion(),
+                        "rollback to version " + cp.toVersion() + " (crash recovery)",
+                        cp.rollbackId()));
+
             // Immediate initial full-graph reconciliation
             schedulerContextRunner.accept(this::reconcile);
 
@@ -884,6 +906,9 @@ public class ReconciliationLoop {
                 pendingContext = null;
                 if (context == null) {
                     context = new io.casehub.desiredstate.api.PlanContext.Normal();
+                }
+                if (context instanceof io.casehub.desiredstate.api.PlanContext.Rollback) {
+                    rollbackCheckpointStore.clear(tenancyId);
                 }
 
                 if (approvalGate != null) {

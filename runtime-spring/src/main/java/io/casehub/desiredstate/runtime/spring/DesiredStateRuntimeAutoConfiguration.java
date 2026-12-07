@@ -205,7 +205,8 @@ public class DesiredStateRuntimeAutoConfiguration {
             ExemptionStore exemptionStore,
             io.casehub.desiredstate.runtime.PlanApprovalGate approvalGate,
             io.casehub.desiredstate.api.DesiredStateHistoryStore historyStore,
-            io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider) {
+            io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider,
+            io.casehub.desiredstate.api.RollbackCheckpointStore rollbackCheckpointStore) {
         Consumer<CloudEvent> cloudEventSink = event -> eventPublisher.publishEvent(event);
         return new ReconciliationLoop(planner, executor, actualStateRouter,
                                       faultPolicyEngine, mergedEventSource, router,
@@ -213,7 +214,8 @@ public class DesiredStateRuntimeAutoConfiguration {
                                       cloudEventSink, cbrTracker, listeners, stateStore,
                                       ReconciliationCompletedData.NODE_OUTCOMES_THRESHOLD,
                                       driftPolicyEngine, exemptionStore, approvalGate,
-                                      historyStore, null, preferenceProvider, null);
+                                      historyStore, null, preferenceProvider, null,
+                                      rollbackCheckpointStore);
     }
 
     @Bean
@@ -226,6 +228,12 @@ public class DesiredStateRuntimeAutoConfiguration {
     @ConditionalOnMissingBean(ReconciliationStateStore.class)
     public DefaultReconciliationStateStore defaultReconciliationStateStore() {
         return new DefaultReconciliationStateStore();
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(io.casehub.desiredstate.api.RollbackCheckpointStore.class)
+    public io.casehub.desiredstate.runtime.DefaultRollbackCheckpointStore defaultRollbackCheckpointStore() {
+        return new io.casehub.desiredstate.runtime.DefaultRollbackCheckpointStore();
     }
 
     @Bean

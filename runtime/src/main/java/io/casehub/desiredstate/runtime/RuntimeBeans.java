@@ -122,6 +122,14 @@ public class RuntimeBeans {
     }
 
     @Produces
+    @DefaultBean
+    @ApplicationScoped
+    public DefaultRollbackCheckpointStore defaultRollbackCheckpointStore() {
+        return new DefaultRollbackCheckpointStore();
+    }
+
+
+    @Produces
     @ApplicationScoped
     public ExemptionEvictionListener exemptionEvictionListener(ExemptionStore store) {
         return new ExemptionEvictionListener(store);
@@ -183,7 +191,8 @@ public class RuntimeBeans {
             ExemptionStore exemptionStore,
             PlanApprovalGate approvalGate,
             io.casehub.desiredstate.api.DesiredStateHistoryStore historyStore,
-            io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider) {
+            io.casehub.platform.api.preferences.PreferenceProvider preferenceProvider,
+            io.casehub.desiredstate.api.RollbackCheckpointStore rollbackCheckpointStore) {
         return new ReconciliationLoop(planner, executor, actualStateRouter,
                                       faultPolicyEngine, mergedEventSource, router,
                                       ReconciliationLoop.DEFAULT_DEBOUNCE, null,
@@ -192,7 +201,7 @@ public class RuntimeBeans {
                                       ReconciliationCompletedData.NODE_OUTCOMES_THRESHOLD,
                                       driftPolicyEngine, exemptionStore, approvalGate,
                                       historyStore, null, preferenceProvider,
-                                      cdiRequestContextRunner());
+                                      cdiRequestContextRunner(), rollbackCheckpointStore);
     }
 
     private static Consumer<Runnable> cdiRequestContextRunner() {
