@@ -277,4 +277,106 @@ class CascadeRecompilationTest {
         assertThat(deployCalled[0]).isTrue();
         assertThat(monitorCalled[0]).isTrue();
     }
+
+    @Test
+    void diamondConvergence_aggregatesUpstreamChanges() {
+        // A -> B, A -> C, B -> D, C -> D
+        // A removes NS, cascade through B and C, D receives aggregated changes from both paths
+        var aGraph = FACTORY.empty().withNode(node("ns", NS));
+        var bGraph = FACTORY.empty().withNode(node("agent", AGENT));
+        var cGraph = FACTORY.empty().withNode(node("mon", MONITOR));
+        var dGraph = FACTORY.empty().withNode(node("comp", COMPLIANCE));
+
+        SituationRecompiler recompiler = (t, g, a, s, f) ->
+                                                 Optional.of(CompilationResult.single(FACTORY.empty()));
+
+        // B cascade: removes AGENT (transitive)
+        CascadeRecompiler bCascade = (ctx, f) ->
+                                             Optional.of(CompilationResult.single(FACTORY.empty()));
+
+        // C cascade: removes MONITOR (transitive)
+        CascadeRecompiler cCascade = (ctx, f) ->
+                                             Optional.of(CompilationResult.single(FACTORY.empty()));
+
+        // D cascade: should receive both AGENT and MONITOR as removedTypes
+        var dReceivedChanges = new java.util.concurrent.atomic.AtomicReference<CascadeContext>();
+        CascadeRecompiler dCascade = (ctx, f) -> {
+            dReceivedChanges.set(ctx);
+            return Optional.empty();
+        };
+
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("a"), CompilationResult.single(aGraph))
+                                                .provides(Set.of(NS))
+                                                .situationRecompilers(List.of(recompiler)).build());
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("b"), CompilationResult.single(bGraph))
+                                                .provides(Set.of(AGENT)).requires(Set.of(NS))
+                                                .cascadeRecompiler(bCascade).build());
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("c"), CompilationResult.single(cGraph))
+                                                .provides(Set.of(MONITOR)).requires(Set.of(NS))
+                                                .cascadeRecompiler(cCascade).build());
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("d"), CompilationResult.single(dGraph))
+                                                .provides(Set.of(COMPLIANCE)).requires(Set.of(AGENT, MONITOR))
+                                                .cascadeRecompiler(dCascade).build());
+        engine.compose();
+        engine.setTenantState("t1", engine.initTenantState());
+
+        engine.handleReplan("t1", new ActualState(Map.of()),
+                            testSituation, FACTORY);
+
+        assertThat(dReceivedChanges.get()).isNotNull();
+        assertThat(dReceivedChanges.get().removedTypes())
+                .containsExactlyInAnyOrder(AGENT, MONITOR);
+        assertThat(dReceivedChanges.get().upstreamChanges()).hasSize(2);
+        assertThat(dReceivedChanges.get().upstreamChanges()).containsKey(DomainId.of("b"));
+        assertThat(dReceivedChanges.get().upstreamChanges()).containsKey(DomainId.of("c"));
+    }
+
+    @Test
+    void duplicateProvider_cascadeRecompilerIntroducesConflict_throwsError() {
+        // Three domains: infra provides {NS}, deploy provides {AGENT} requires {NS},
+        // monitor provides {MONITOR} requires {NS}.
+        // infra's situation recompiler removes NS.
+        // deploy's cascade recompiler adapts by introducing MONITOR — but monitor already provides it.
+        var infraGraph   = FACTORY.empty().withNode(node("ns", NS));
+        var deployGraph  = FACTORY.empty().withNode(node("agent", AGENT));
+        var monitorGraph = FACTORY.empty().withNode(node("mon", MONITOR));
+
+        SituationRecompiler recompiler = (t, g, a, s, f) ->
+                                                 Optional.of(CompilationResult.single(FACTORY.empty()));
+
+        CascadeRecompiler deployCascade = (ctx, f) ->
+                                                  Optional.of(CompilationResult.single(
+                                                          FACTORY.empty()
+                                                                 .withNode(node("agent", AGENT))
+                                                                 .withNode(node("mon-dup", MONITOR))));
+
+        CascadeRecompiler monitorCascade = (ctx, f) -> Optional.empty();
+
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("infra"), CompilationResult.single(infraGraph))
+                                                .provides(Set.of(NS))
+                                                .situationRecompilers(List.of(recompiler)).build());
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("deploy"), CompilationResult.single(deployGraph))
+                                                .provides(Set.of(AGENT)).requires(Set.of(NS))
+                                                .cascadeRecompiler(deployCascade).build());
+        engine.registerDomain(DomainRegistration.builder(
+                                                        DomainId.of("monitor"), CompilationResult.single(monitorGraph))
+                                                .provides(Set.of(MONITOR)).requires(Set.of(NS))
+                                                .cascadeRecompiler(monitorCascade).build());
+        engine.compose();
+        engine.setTenantState("t1", engine.initTenantState());
+
+        assertThatThrownBy(() ->
+                                   engine.handleReplan("t1", new ActualState(Map.of()),
+                                                       testSituation, FACTORY))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("deploy")
+                .hasMessageContaining("monitor")
+                .hasMessageContaining("duplicate");
+    }
 }

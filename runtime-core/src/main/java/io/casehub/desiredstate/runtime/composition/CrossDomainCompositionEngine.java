@@ -159,7 +159,14 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
                 currentState = currentState.withPhase(domainId, currentState.phases().get(domainId).withResult(result.get()));
                 Set<NodeType>  newEffective = effectiveProvides(currentState.phases().get(domainId).currentGraph());
                 ProvidesChange newChange    = detectProvidesChange(domainId, newEffective, currentState);
-                currentState    = currentState.withEffectiveProvides(domainId, newEffective);
+                currentState = currentState.withEffectiveProvides(domainId, newEffective);
+                for (NodeType t : newEffective) {
+                    for (var otherEntry : currentState.effectiveProvides().entrySet()) {
+                        if (!otherEntry.getKey().equals(domainId) && otherEntry.getValue().contains(t)) {
+                            throw new IllegalStateException("CascadeRecompiler for domain '" + domainId.value() + "' introduced NodeType '" + t.value() + "' which is already provided by domain '" + otherEntry.getKey().value() + "'. CascadeRecompilers must not create duplicate providers.");
+                        }
+                    }
+                }
                 providesChanged = !newChange.isEmpty();
                 if (providesChanged) {
                     addAffectedDownstream(domainId, newChange, pending);
