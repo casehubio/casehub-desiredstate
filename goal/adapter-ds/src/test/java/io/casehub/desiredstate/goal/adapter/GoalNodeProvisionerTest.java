@@ -1,4 +1,4 @@
-package io.casehub.desiredstate.goal.runtime;
+package io.casehub.desiredstate.goal.adapter;
 
 import io.casehub.desiredstate.api.DeprovisionContext;
 import io.casehub.desiredstate.api.DeprovisionResult;
@@ -9,7 +9,6 @@ import io.casehub.desiredstate.api.DesiredStateGraph;
 import io.casehub.desiredstate.api.ProvisionContext;
 import io.casehub.desiredstate.api.ProvisionResult;
 import io.casehub.desiredstate.goal.GoalDefinition;
-import io.casehub.desiredstate.goal.adapter.GoalNodeSpec;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
 import io.casehub.yaml.plugin.api.Result;
 import io.casehub.yaml.step.catalog.ResolvedStep;

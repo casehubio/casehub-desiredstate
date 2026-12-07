@@ -1,4 +1,4 @@
-package io.casehub.desiredstate.goal.runtime;
+package io.casehub.desiredstate.goal.adapter;
 
 import io.casehub.desiredstate.api.DeprovisionContext;
 import io.casehub.desiredstate.api.DeprovisionResult;
@@ -7,7 +7,6 @@ import io.casehub.desiredstate.api.NodeProvisioner;
 import io.casehub.desiredstate.api.NodeType;
 import io.casehub.desiredstate.api.ProvisionContext;
 import io.casehub.desiredstate.api.ProvisionResult;
-import io.casehub.desiredstate.goal.adapter.GoalNodeSpec;
 import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.core.resolver.VariableSource;
 import io.casehub.yaml.plugin.api.Result;

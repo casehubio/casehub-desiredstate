@@ -24,6 +24,14 @@
             <groupId>io.casehub</groupId>
             <artifactId>casehub-desiredstate-api</artifactId>
         </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-platform-yaml-step-runtime</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
+            <artifactId>casehub-platform-yaml-core</artifactId>
+        </dependency>
 
         <dependency>
             <groupId>io.casehub</groupId>

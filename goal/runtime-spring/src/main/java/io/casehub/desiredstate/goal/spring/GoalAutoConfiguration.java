@@ -10,9 +10,12 @@ import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
 import io.casehub.desiredstate.goal.InMemoryGoalResolutionStore;
+import io.casehub.desiredstate.goal.adapter.GoalGraphCompiler;
 import io.casehub.desiredstate.goal.probe.ConditionProbeEvaluator;
 import io.casehub.desiredstate.goal.resolver.GoalResolver;
+import io.casehub.desiredstate.goal.adapter.GoalNodeProvisioner;
 import io.casehub.desiredstate.goal.yaml.GoalDiscovery;
+import io.casehub.yaml.step.eval.StepRunner;
 import io.casehub.yaml.core.playbook.PlaybookCapabilities;
 import io.casehub.yaml.core.playbook.PlaybookSchemaDescriptor;
 import io.casehub.yaml.core.playbook.PlaybookSchemaRegistry;
@@ -69,6 +72,20 @@ public class GoalAutoConfiguration {
     public GoalInvalidationEngine goalInvalidationEngine(
             GoalInvalidationCheckRegistry registry) {
         return new GoalInvalidationEngine(registry);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public GoalNodeProvisioner goalNodeProvisioner(ObjectProvider<StepRunner> stepRunnerProvider) {
+        StepRunner runner = stepRunnerProvider.getIfAvailable(
+                () -> (step, resolver) -> io.casehub.yaml.plugin.api.Result.of(java.util.Map.of()));
+        return new GoalNodeProvisioner(runner);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public GoalGraphCompiler goalGraphCompiler(GoalResolutionStore resolutionStore) {
+        return new GoalGraphCompiler(resolutionStore);
     }
 
     @Bean
