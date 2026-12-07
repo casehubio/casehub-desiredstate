@@ -8,6 +8,7 @@ import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.InvalidationResult;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.event.Observes;
 import jakarta.inject.Inject;
@@ -37,11 +38,18 @@ public class GoalInvalidationObserver {
         if (ctx != null) ctx.executor().shutdown();
     }
 
+    @PreDestroy
+    void shutdown() {
+        for (TenantCascadeContext ctx : tenants.values()) {
+            ctx.executor().shutdown();
+        }
+        tenants.clear();
+    }
+
     public void onResolutionChanged(@Observes ResolutionChanged event) {
         for (TenantCascadeContext ctx : tenants.values()) {
             if (ctx.lastGraph().findGoal(event.goalName()) != null) {
                 ctx.executor().submit(() -> processChange(ctx, event));
-                return;
             }
         }
     }

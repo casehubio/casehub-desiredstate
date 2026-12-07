@@ -79,10 +79,11 @@ public class GoalInvalidationEngine {
             if (shouldInvalidate) {
                 invalidated.add(edge.child());
                 ResolvedGoal resolved = graph.findGoal(edge.child());
-                Set<String> childOutputNames = resolved != null
-                        ? resolved.definition().outputs().stream()
-                              .map(GoalOutput::name).collect(Collectors.toSet())
-                        : Set.of();
+                Set<String> childOutputNames = null;
+                if (resolved != null && !resolved.definition().outputs().isEmpty()) {
+                    childOutputNames = resolved.definition().outputs().stream()
+                            .map(GoalOutput::name).collect(Collectors.toSet());
+                }
                 cascadeForward(edge.child(), graph, invalidated, visited, totalGoals,
                                childOutputNames, Map.of(), Map.of());
             }
