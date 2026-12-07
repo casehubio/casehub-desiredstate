@@ -21,11 +21,18 @@ import java.util.logging.Logger;
 public class GoalNodeProvisioner implements NodeProvisioner {
 
     private static final Logger LOG = Logger.getLogger(GoalNodeProvisioner.class.getName());
+    private static final RollbackStepCallback NOOP_CALLBACK = (nodeId, stepIndex, stepType, success, error, duration) -> {};
 
     private final StepRunner stepRunner;
+    private final RollbackStepCallback rollbackStepCallback;
 
     public GoalNodeProvisioner(StepRunner stepRunner) {
+        this(stepRunner, NOOP_CALLBACK);
+    }
+
+    public GoalNodeProvisioner(StepRunner stepRunner, RollbackStepCallback rollbackStepCallback) {
         this.stepRunner = stepRunner;
+        this.rollbackStepCallback = rollbackStepCallback != null ? rollbackStepCallback : NOOP_CALLBACK;
     }
 
     @Override
@@ -52,22 +59,46 @@ public class GoalNodeProvisioner implements NodeProvisioner {
         List<ResolvedStep> rollback = spec.goal().rollback();
         if (rollback.isEmpty()) return new DeprovisionResult.Success();
 
-        try {
-            Map<String, Object> outputs = spec.resolvedOutputs();
-            VariableSource varSource = name -> {
-                Object val = outputs.get(name);
-                return val != null ? val.toString() : null;
-            };
-            VariableResolver resolver = new VariableResolver(Map.of("var", varSource), Set.of());
-            ResolvedStep block = new ResolvedStep.BlockStep("rollback", rollback, Map.of());
-            Result result = stepRunner.run(block, resolver);
-            if (!result.isSuccess()) {
-                return new DeprovisionResult.Failed(((Result.Failure) result).message());
+        Map<String, Object> outputs = spec.resolvedOutputs();
+        VariableSource varSource = name -> {
+            Object val = outputs.get(name);
+            return val != null ? val.toString() : null;
+        };
+        VariableResolver resolver = new VariableResolver(Map.of("var", varSource), Set.of());
+
+        String firstError = null;
+        for (int i = 0; i < rollback.size(); i++) {
+            ResolvedStep step = rollback.get(i);
+            String stepType = stepType(step);
+            long startNanos = System.nanoTime();
+            try {
+                Result result = stepRunner.run(step, resolver);
+                long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
+                if (result.isSuccess()) {
+                    rollbackStepCallback.onStepCompleted(node.id().value(), i, stepType, true, null, durationMs);
+                } else {
+                    String error = ((Result.Failure) result).message();
+                    rollbackStepCallback.onStepCompleted(node.id().value(), i, stepType, false, error, durationMs);
+                    if (firstError == null) firstError = error;
+                }
+            } catch (Exception e) {
+                long durationMs = (System.nanoTime() - startNanos) / 1_000_000;
+                LOG.warning("Rollback step " + i + " failed for " + node.id() + ": " + e.getMessage());
+                rollbackStepCallback.onStepCompleted(node.id().value(), i, stepType, false, e.getMessage(), durationMs);
+                if (firstError == null) firstError = e.getMessage();
             }
-        } catch (Exception e) {
-            LOG.warning("Rollback failed for " + node.id() + ": " + e.getMessage());
-            return new DeprovisionResult.Failed("Rollback failed for " + node.id() + ": " + e.getMessage());
+        }
+
+        if (firstError != null) {
+            return new DeprovisionResult.Failed(firstError);
         }
         return new DeprovisionResult.Success();
+    }
+
+    private static String stepType(ResolvedStep step) {
+        if (step instanceof ResolvedStep.PluginStep ps) {
+            return ps.name() + ":" + ps.actionName();
+        }
+        return step.getClass().getSimpleName();
     }
 }

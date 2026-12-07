@@ -61,6 +61,23 @@ public class ReconciliationEventEmitter {
                        .build();
     }
 
+    public CloudEvent rollbackStepSucceeded(io.casehub.desiredstate.api.RollbackStepEventData data) {
+        return base(DesiredStateEventTypes.ROLLBACK_STEP_SUCCEEDED)
+                       .withSubject(data.nodeId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withExtension("rollbackid", data.rollbackId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
+
+    public CloudEvent rollbackStepFailed(io.casehub.desiredstate.api.RollbackStepEventData data) {
+        return base(DesiredStateEventTypes.ROLLBACK_STEP_FAILED)
+                       .withSubject(data.nodeId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withExtension("rollbackid", data.rollbackId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
 
     public CloudEvent nodeFaulted(NodeFaultedData data) {
         return base(DesiredStateEventTypes.NODE_FAULTED)

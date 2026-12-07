@@ -189,4 +189,78 @@ class GoalNodeProvisionerTest {
     void handledTypes_returnsGoalNodeType() {
         assertThat(provisioner.handledTypes()).containsExactly(GoalNodeSpec.GOAL_NODE_TYPE);
     }
+
+    @Test
+    void deprovision_callbackInvokedForEachStep() {
+        List<String> callbackLog = new ArrayList<>();
+        RollbackStepCallback callback = (nodeId, stepIndex, stepType, success, error, duration) ->
+                callbackLog.add(stepIndex + ":" + success);
+        GoalNodeProvisioner callbackProvisioner = new GoalNodeProvisioner(
+                (step, resolver) -> Result.of(Map.of()), callback);
+
+        ResolvedStep step1 = new ResolvedStep.PluginStep("shell", "run", Map.of(), Map.of());
+        ResolvedStep step2 = new ResolvedStep.PluginStep("json-rpc", "call", Map.of(), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step1, step2))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("key", "val"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = callbackProvisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+        assertThat(callbackLog).containsExactly("0:true", "1:true");
+    }
+
+    @Test
+    void deprovision_callbackReportsFailedStep() {
+        List<String> callbackLog = new ArrayList<>();
+        RollbackStepCallback callback = (nodeId, stepIndex, stepType, success, error, duration) ->
+                callbackLog.add(stepIndex + ":" + success + ":" + (error != null ? error : ""));
+
+        int[] callCount = {0};
+        StepRunner mixedRunner = (step, resolver) -> {
+            callCount[0]++;
+            if (callCount[0] == 2) return Result.failed("step 2 error");
+            return Result.of(Map.of());
+        };
+        GoalNodeProvisioner callbackProvisioner = new GoalNodeProvisioner(mixedRunner, callback);
+
+        ResolvedStep step1 = new ResolvedStep.PluginStep("shell", "run", Map.of(), Map.of());
+        ResolvedStep step2 = new ResolvedStep.PluginStep("json-rpc", "call", Map.of(), Map.of());
+        ResolvedStep step3 = new ResolvedStep.PluginStep("shell", "cleanup", Map.of(), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step1, step2, step3))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("key", "val"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = callbackProvisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Failed.class);
+        assertThat(((DeprovisionResult.Failed) result).reason()).isEqualTo("step 2 error");
+        assertThat(callbackLog).containsExactly("0:true:", "1:false:step 2 error", "2:true:");
+    }
+
+    @Test
+    void deprovision_callbackReportsStepType() {
+        List<String> stepTypes = new ArrayList<>();
+        RollbackStepCallback callback = (nodeId, stepIndex, stepType, success, error, duration) ->
+                stepTypes.add(stepType);
+        GoalNodeProvisioner callbackProvisioner = new GoalNodeProvisioner(
+                (step, resolver) -> Result.of(Map.of()), callback);
+
+        ResolvedStep step = new ResolvedStep.PluginStep("shell", "run", Map.of(), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of());
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        callbackProvisioner.deprovision(node, new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(stepTypes).containsExactly("shell:run");
+    }
 }

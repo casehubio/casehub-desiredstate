@@ -39,5 +39,9 @@ public final class DesiredStateEventTypes {
             "io.casehub.desiredstate.rollback.initiated";
     public static final String NODE_ROLLBACK_INITIATED =
             "io.casehub.desiredstate.node.rollback.initiated";
+    public static final String ROLLBACK_STEP_SUCCEEDED =
+            "io.casehub.desiredstate.rollback.step.succeeded";
+    public static final String ROLLBACK_STEP_FAILED =
+            "io.casehub.desiredstate.rollback.step.failed";
 
 }
