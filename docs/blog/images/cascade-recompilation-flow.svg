@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 480" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#475569"/>
+    </marker>
+    <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#dc2626"/>
+    </marker>
+  </defs>
+
+  <!-- Title -->
+  <text x="360" y="30" text-anchor="middle" font-size="16" font-weight="600" fill="#1e293b">Cascade Recompilation Flow</text>
+
+  <!-- Domain boxes -->
+  <rect x="40" y="60" width="140" height="50" rx="8" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="110" y="90" text-anchor="middle" font-weight="600" fill="#1e40af">Infra Domain</text>
+
+  <rect x="290" y="60" width="140" height="50" rx="8" fill="#dcfce7" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="360" y="90" text-anchor="middle" font-weight="600" fill="#166534">Deploy Domain</text>
+
+  <rect x="540" y="60" width="140" height="50" rx="8" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="610" y="90" text-anchor="middle" font-weight="600" fill="#92400e">Compliance</text>
+
+  <!-- Requires arrows -->
+  <line x1="290" y1="85" x2="183" y2="85" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="237" y="78" text-anchor="middle" font-size="10" fill="#64748b">requires NS</text>
+
+  <line x1="540" y1="85" x2="433" y2="85" stroke="#475569" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <text x="487" y="78" text-anchor="middle" font-size="10" fill="#64748b">requires AGENT</text>
+
+  <!-- Step 1: Situation recompiler fires -->
+  <rect x="20" y="150" width="680" height="70" rx="6" fill="#fff1f2" stroke="#fca5a5" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="40" y="172" font-weight="600" fill="#991b1b">1. SituationRecompiler fires</text>
+  <text x="40" y="192" fill="#475569">Infra removes NodeType "k8s-namespace" from its graph</text>
+  <text x="40" y="207" font-size="11" fill="#94a3b8">provides: {NS} → {}</text>
+
+  <!-- Step 2: Detection -->
+  <rect x="20" y="235" width="680" height="55" rx="6" fill="#f0f9ff" stroke="#93c5fd" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="40" y="257" font-weight="600" fill="#1e40af">2. Provides-change detected</text>
+  <text x="40" y="275" fill="#475569">ProvidesChange(infra, added={}, removed={NS})</text>
+
+  <!-- Step 3: Cascade -->
+  <rect x="20" y="305" width="680" height="80" rx="6" fill="#f0fdf4" stroke="#86efac" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="40" y="327" font-weight="600" fill="#166534">3. Cascade in topological order</text>
+  <text x="40" y="347" fill="#475569">Deploy requires {NS} ∩ removed → CascadeRecompiler invoked</text>
+  <text x="40" y="367" fill="#475569">Deploy adapts: removes NS-dependent nodes, keeps AGENT</text>
+
+  <!-- Step 4: Transitive -->
+  <rect x="20" y="400" width="680" height="60" rx="6" fill="#fffbeb" stroke="#fcd34d" stroke-width="1" stroke-dasharray="4,3"/>
+  <text x="40" y="422" font-weight="600" fill="#92400e">4. No-op termination</text>
+  <text x="40" y="442" fill="#475569">Deploy still provides {AGENT} → no change → Compliance NOT cascaded</text>
+</svg>
