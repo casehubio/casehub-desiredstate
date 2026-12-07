@@ -1,0 +1,105 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 340" font-family="system-ui, -apple-system, sans-serif">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="#475569"/>
+    </marker>
+    <style>
+      .box { rx: 6; ry: 6; }
+      .label { font-size: 12px; fill: #1e293b; font-weight: 600; }
+      .sublabel { font-size: 10px; fill: #64748b; }
+      .arrow-line { stroke: #475569; stroke-width: 1.5; fill: none; marker-end: url(#arrow); }
+      .phase { font-size: 11px; fill: #94a3b8; font-weight: 600; letter-spacing: 1px; }
+    </style>
+  </defs>
+
+  <!-- Phase labels -->
+  <text x="100" y="24" class="phase" text-anchor="middle">DISCOVER</text>
+  <text x="280" y="24" class="phase" text-anchor="middle">RESOLVE</text>
+  <text x="460" y="24" class="phase" text-anchor="middle">EVALUATE</text>
+  <text x="630" y="24" class="phase" text-anchor="middle">ADAPT</text>
+
+  <!-- Phase 1: Discover -->
+  <rect x="20" y="40" width="160" height="52" fill="#f1f5f9" stroke="#cbd5e1" class="box"/>
+  <text x="100" y="62" class="label" text-anchor="middle">GoalDiscovery</text>
+  <text x="100" y="78" class="sublabel" text-anchor="middle">META-INF/desiredstate/goals/</text>
+
+  <rect x="20" y="110" width="160" height="52" fill="#f1f5f9" stroke="#cbd5e1" class="box"/>
+  <text x="100" y="132" class="label" text-anchor="middle">GoalYamlParser</text>
+  <text x="100" y="148" class="sublabel" text-anchor="middle">#@goal #@provides #@requires</text>
+
+  <line x1="100" y1="92" x2="100" y2="110" class="arrow-line"/>
+
+  <!-- Phase 2: Resolve -->
+  <rect x="210" y="40" width="140" height="52" fill="#eff6ff" stroke="#93c5fd" class="box"/>
+  <text x="280" y="62" class="label" text-anchor="middle">GoalResolver</text>
+  <text x="280" y="78" class="sublabel" text-anchor="middle">backward chaining</text>
+
+  <rect x="210" y="110" width="140" height="52" fill="#eff6ff" stroke="#93c5fd" class="box"/>
+  <text x="280" y="132" class="label" text-anchor="middle">InMemoryGoalRegistry</text>
+  <text x="280" y="148" class="sublabel" text-anchor="middle">priority-sorted lookup</text>
+
+  <line x1="180" y1="66" x2="210" y2="66" class="arrow-line"/>
+  <line x1="180" y1="136" x2="210" y2="136" class="arrow-line"/>
+  <line x1="280" y1="110" x2="280" y2="92" class="arrow-line"/>
+
+  <!-- Phase 3: Evaluate -->
+  <rect x="390" y="40" width="140" height="52" fill="#f0fdf4" stroke="#86efac" class="box"/>
+  <text x="460" y="62" class="label" text-anchor="middle">GoalStateEvaluator</text>
+  <text x="460" y="78" class="sublabel" text-anchor="middle">satisfied / unsatisfied</text>
+
+  <rect x="390" y="110" width="140" height="52" fill="#f0fdf4" stroke="#86efac" class="box"/>
+  <text x="460" y="132" class="label" text-anchor="middle">ResolvedGoalGraph</text>
+  <text x="460" y="148" class="sublabel" text-anchor="middle">goals + edges + status</text>
+
+  <line x1="350" y1="66" x2="390" y2="66" class="arrow-line"/>
+  <line x1="460" y1="92" x2="460" y2="110" class="arrow-line"/>
+
+  <!-- Phase 4: Adapt -->
+  <rect x="560" y="40" width="140" height="52" fill="#fefce8" stroke="#fde047" class="box"/>
+  <text x="630" y="62" class="label" text-anchor="middle">GoalPreFlightAdapter</text>
+  <text x="630" y="78" class="sublabel" text-anchor="middle">unsatisfied goals only</text>
+
+  <rect x="560" y="110" width="140" height="52" fill="#fefce8" stroke="#fde047" class="box"/>
+  <text x="630" y="132" class="label" text-anchor="middle">PreFlightSequence</text>
+  <text x="630" y="148" class="sublabel" text-anchor="middle">flat step list</text>
+
+  <line x1="530" y1="136" x2="560" y2="136" class="arrow-line"/>
+  <line x1="630" y1="92" x2="630" y2="110" class="arrow-line"/>
+
+  <!-- Signal chain diagram -->
+  <text x="360" y="204" class="phase" text-anchor="middle">SIGNAL GOAL CHAIN</text>
+
+  <rect x="20" y="220" width="100" height="40" fill="#e0f2fe" stroke="#7dd3fc" class="box"/>
+  <text x="70" y="237" class="label" text-anchor="middle" font-size="10">cli-installed</text>
+  <text x="70" y="250" class="sublabel" text-anchor="middle">priority: 10</text>
+
+  <rect x="140" y="220" width="100" height="40" fill="#e0f2fe" stroke="#7dd3fc" class="box"/>
+  <text x="190" y="237" class="label" text-anchor="middle" font-size="10">cli-running</text>
+  <text x="190" y="250" class="sublabel" text-anchor="middle">requires: named</text>
+
+  <rect x="260" y="220" width="100" height="40" fill="#fce7f3" stroke="#f9a8d4" class="box"/>
+  <text x="310" y="237" class="label" text-anchor="middle" font-size="10">phone-manual</text>
+  <text x="310" y="250" class="sublabel" text-anchor="middle">priority: 10</text>
+
+  <rect x="380" y="220" width="100" height="40" fill="#fce7f3" stroke="#f9a8d4" class="box"/>
+  <text x="430" y="237" class="label" text-anchor="middle" font-size="10">phone-provider</text>
+  <text x="430" y="250" class="sublabel" text-anchor="middle">priority: 5</text>
+
+  <rect x="500" y="220" width="100" height="40" fill="#fef3c7" stroke="#fcd34d" class="box"/>
+  <text x="550" y="237" class="label" text-anchor="middle" font-size="10">sms-receive</text>
+  <text x="550" y="250" class="sublabel" text-anchor="middle">provides: sms</text>
+
+  <rect x="310" y="290" width="100" height="40" fill="#dcfce7" stroke="#86efac" class="box"/>
+  <text x="360" y="307" class="label" text-anchor="middle" font-size="10">registered</text>
+  <text x="360" y="320" class="sublabel" text-anchor="middle">human-gated</text>
+
+  <!-- Chain arrows -->
+  <line x1="120" y1="240" x2="140" y2="240" class="arrow-line"/>
+  <line x1="190" y1="260" x2="340" y2="290" class="arrow-line"/>
+  <line x1="310" y1="260" x2="345" y2="290" class="arrow-line"/>
+  <line x1="500" y1="240" x2="480" y2="240" class="arrow-line"/>
+
+  <!-- Capability label -->
+  <text x="285" y="282" class="sublabel" font-style="italic">capability:</text>
+  <text x="285" y="293" class="sublabel" font-style="italic">signal-number</text>
+</svg>

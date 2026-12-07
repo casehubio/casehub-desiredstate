@@ -14,3 +14,4 @@
 | [2026-12-07-mdp02-when-the-graph-learns-to-forget.md](2026-12-07-mdp02-when-the-graph-learns-to-forget.md) | 2026-12-07 | Causal links on goal edges — per-value invalidation cascade with unified execution architecture |
 | [2026-12-07-mdp02-when-goals-undo.md](2026-12-07-mdp02-when-goals-undo.md) | 2026-12-07 | Declarative rollback for goals with side effects — timing trap of embedding output values at compile time |
 | [2026-12-07-mdp03-the-rollback-that-always-succeeded.md](2026-12-07-mdp03-the-rollback-that-always-succeeded.md) | 2026-12-07 | Hardening the rollback execution path — silent failure swallowing, lifecycle states, per-step events, idempotency, retry with backoff |
+| [2026-12-07-mdp04-proving-the-preflight-chain.md](2026-12-07-mdp04-proving-the-preflight-chain.md) | 2026-12-07 | Integration test proving full goal pre-flight pipeline: YAML discovery through backward-chaining resolution to step sequence generation |
