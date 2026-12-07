@@ -24,6 +24,12 @@ import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Scope;
 
+import io.casehub.desiredstate.api.RollbackRetryPolicy;
+
+import java.time.Duration;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 
 public class NodeStepExecutor {
@@ -35,15 +41,25 @@ public class NodeStepExecutor {
     private final HumanNodeHandler humanNodeHandler;
     private final PendingApprovalHandler pendingApprovalHandler;
     private final LifecycleStepExecutor lifecycleStepExecutor;
+    private final RollbackRetryPolicy retryPolicy;
 
     public NodeStepExecutor(NodeProvisionerRouter router,
                             HumanNodeHandler humanNodeHandler,
                             PendingApprovalHandler pendingApprovalHandler,
                             LifecycleStepExecutor lifecycleStepExecutor) {
+        this(router, humanNodeHandler, pendingApprovalHandler, lifecycleStepExecutor, RollbackRetryPolicy.NONE);
+    }
+
+    public NodeStepExecutor(NodeProvisionerRouter router,
+                            HumanNodeHandler humanNodeHandler,
+                            PendingApprovalHandler pendingApprovalHandler,
+                            LifecycleStepExecutor lifecycleStepExecutor,
+                            RollbackRetryPolicy retryPolicy) {
         this.router = router;
         this.humanNodeHandler = humanNodeHandler;
         this.pendingApprovalHandler = pendingApprovalHandler;
         this.lifecycleStepExecutor = lifecycleStepExecutor;
+        this.retryPolicy = retryPolicy != null ? retryPolicy : RollbackRetryPolicy.NONE;
     }
 
     public StepOutcome execute(DesiredNode node, StepAction action,
@@ -167,7 +183,7 @@ public class NodeStepExecutor {
                 }
             }
 
-            DeprovisionResult result = router.deprovision(node, context);
+            DeprovisionResult result = deprovisionWithRetry(node, context, span);
 
             return switch (result) {
                 case DeprovisionResult.Success s -> {
@@ -315,6 +331,52 @@ public class NodeStepExecutor {
             };
         } finally {
             span.end();
+        }
+    }
+
+    private DeprovisionResult deprovisionWithRetry(DesiredNode node, DeprovisionContext context, Span span) {
+        DeprovisionResult result = callDeprovision(node, context, span);
+        if (retryPolicy.maxRetries() == 0 || !(result instanceof DeprovisionResult.Failed)) {
+            return result;
+        }
+
+        int attempt = 1;
+        while (attempt <= retryPolicy.maxRetries() && result instanceof DeprovisionResult.Failed) {
+            Duration backoff = retryPolicy.backoffFor(attempt);
+            LOG.info(String.format("Retrying deprovision for %s (attempt %d/%d, backoff %dms)",
+                node.id().value(), attempt, retryPolicy.maxRetries(), backoff.toMillis()));
+            span.setAttribute(AttributeKey.longKey("desiredstate.retry.attempt"), attempt);
+            try {
+                Thread.sleep(backoff.toMillis());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return new DeprovisionResult.Failed("Retry interrupted for " + node.id());
+            }
+            result = callDeprovision(node, context, span);
+            attempt++;
+        }
+
+        if (result instanceof DeprovisionResult.Failed f) {
+            span.setAttribute(AttributeKey.longKey("desiredstate.retry.exhausted"), (long) retryPolicy.maxRetries());
+        }
+        return result;
+    }
+
+    private DeprovisionResult callDeprovision(DesiredNode node, DeprovisionContext context, Span span) {
+        if (!retryPolicy.hasTimeout()) {
+            return router.deprovision(node, context);
+        }
+        try {
+            return CompletableFuture.supplyAsync(() -> router.deprovision(node, context))
+                .get(retryPolicy.stepTimeout().toMillis(), TimeUnit.MILLISECONDS);
+        } catch (TimeoutException e) {
+            span.setStatus(StatusCode.ERROR, "deprovision timed out");
+            return new DeprovisionResult.Failed("Deprovision timed out after " + retryPolicy.stepTimeout());
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new DeprovisionResult.Failed("Deprovision interrupted for " + node.id());
+        } catch (Exception e) {
+            return new DeprovisionResult.Failed("Deprovision failed: " + e.getMessage());
         }
     }
 }

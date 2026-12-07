@@ -834,4 +834,77 @@ class NodeStepExecutorTest {
         }
 
     }
+
+    // ── Retry policy tests ────────────────────────────────────────────────
+
+    @Nested
+    class DeprovisionRetry {
+
+        @Test
+        void retries_succeedsOnSecondAttempt() {
+            approvalReturnsNone();
+            when(router.deprovision(any(), any()))
+                .thenReturn(new DeprovisionResult.Failed("transient"))
+                .thenReturn(new DeprovisionResult.Success());
+
+            var retryPolicy = new io.casehub.desiredstate.api.RollbackRetryPolicy(
+                3, java.time.Duration.ofMillis(1), 1.0,
+                java.time.Duration.ofMillis(10), java.time.Duration.ZERO);
+            var retryExecutor = new NodeStepExecutor(router, humanNodeHandler,
+                pendingApprovalHandler, lifecycleStepExecutor, retryPolicy);
+
+            StepOutcome outcome = retryExecutor.executeDeprovision(node(), graph, TENANT);
+
+            assertInstanceOf(StepOutcome.Succeeded.class, outcome);
+            verify(router, org.mockito.Mockito.times(2)).deprovision(any(), any());
+        }
+
+        @Test
+        void retries_exhausted_returnsFailed() {
+            approvalReturnsNone();
+            when(router.deprovision(any(), any()))
+                .thenReturn(new DeprovisionResult.Failed("persistent error"));
+
+            var retryPolicy = new io.casehub.desiredstate.api.RollbackRetryPolicy(
+                2, java.time.Duration.ofMillis(1), 1.0,
+                java.time.Duration.ofMillis(10), java.time.Duration.ZERO);
+            var retryExecutor = new NodeStepExecutor(router, humanNodeHandler,
+                pendingApprovalHandler, lifecycleStepExecutor, retryPolicy);
+
+            StepOutcome outcome = retryExecutor.executeDeprovision(node(), graph, TENANT);
+
+            assertInstanceOf(StepOutcome.Failed.class, outcome);
+            verify(router, org.mockito.Mockito.times(3)).deprovision(any(), any());
+        }
+
+        @Test
+        void noRetryPolicy_singleAttempt() {
+            approvalReturnsNone();
+            when(router.deprovision(any(), any()))
+                .thenReturn(new DeprovisionResult.Failed("error"));
+
+            StepOutcome outcome = executor.executeDeprovision(node(), graph, TENANT);
+
+            assertInstanceOf(StepOutcome.Failed.class, outcome);
+            verify(router, org.mockito.Mockito.times(1)).deprovision(any(), any());
+        }
+
+        @Test
+        void retries_succeedsOnFirstAttempt_noRetry() {
+            approvalReturnsNone();
+            when(router.deprovision(any(), any()))
+                .thenReturn(new DeprovisionResult.Success());
+
+            var retryPolicy = new io.casehub.desiredstate.api.RollbackRetryPolicy(
+                3, java.time.Duration.ofMillis(1), 1.0,
+                java.time.Duration.ofMillis(10), java.time.Duration.ZERO);
+            var retryExecutor = new NodeStepExecutor(router, humanNodeHandler,
+                pendingApprovalHandler, lifecycleStepExecutor, retryPolicy);
+
+            StepOutcome outcome = retryExecutor.executeDeprovision(node(), graph, TENANT);
+
+            assertInstanceOf(StepOutcome.Succeeded.class, outcome);
+            verify(router, org.mockito.Mockito.times(1)).deprovision(any(), any());
+        }
+    }
 }
