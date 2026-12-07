@@ -469,26 +469,31 @@ public class ReconciliationLoop {
             throw new IllegalStateException("No reconciliation loop running for tenant: " + tenancyId);
         }
 
-        NodeId            nid     = NodeId.of(nodeId);
-        DesiredStateGraph current = loop.desiredRef.get();
-        if (!current.nodes().containsKey(nid)) {
-            throw new IllegalArgumentException("Node " + nodeId + " not present in desired graph");
-        }
+        NodeId nid = NodeId.of(nodeId);
 
-        switch (resolution) {
-            case MANUALLY_RESOLVED, FORCE_ABSENT -> {
-                DesiredStateGraph updated = current.withoutNode(nid);
-                loop.updateDesiredInternal(updated, "rollback-resolution", resolvedBy, true);
+        loop.reconcileLock.lock();
+        try {
+            DesiredStateGraph current = loop.desiredRef.get();
+            if (!current.nodes().containsKey(nid)) {
+                throw new IllegalArgumentException("Node " + nodeId + " not present in desired graph");
             }
-            case SKIP_CLEANUP -> {
-                // Leave the node in the graph — reset fault counts so reconciliation
-                // treats it as converged on the next cycle
-            }
-        }
 
-        cloudEventSink.accept(eventEmitter.rollbackManuallyResolved(
-                new io.casehub.desiredstate.api.RollbackManuallyResolvedData(
-                        tenancyId, nodeId, resolution, resolvedBy, Instant.now())));
+            switch (resolution) {
+                case MANUALLY_RESOLVED, FORCE_ABSENT -> {
+                    DesiredStateGraph updated = current.withoutNode(nid);
+                    loop.updateDesiredInternal(updated, "rollback-resolution", resolvedBy, true);
+                }
+                case SKIP_CLEANUP -> {
+                    // Leave the node in the graph — next cycle reconciles normally
+                }
+            }
+
+            cloudEventSink.accept(eventEmitter.rollbackManuallyResolved(
+                    new io.casehub.desiredstate.api.RollbackManuallyResolvedData(
+                            tenancyId, nodeId, resolution, resolvedBy, Instant.now())));
+        } finally {
+            loop.reconcileLock.unlock();
+        }
     }
 
 
@@ -786,6 +791,7 @@ public class ReconciliationLoop {
             }
             cbrTracker.clearTenant(tenancyId);
             reconciliationStateStore.remove(tenancyId);
+            rollbackCheckpointStore.clear(tenancyId);
             if (historyStore != null) {
                 historyStore.remove(tenancyId);
             }
@@ -924,6 +930,11 @@ public class ReconciliationLoop {
 
                 TransitionPlan plan = plan(desired, actual, exemptNodes);
                 if (plan.isEmpty()) {
+                    io.casehub.desiredstate.api.PlanContext emptyCtx = pendingContext;
+                    pendingContext = null;
+                    if (emptyCtx instanceof io.casehub.desiredstate.api.PlanContext.Rollback) {
+                        rollbackCheckpointStore.clear(tenancyId);
+                    }
                     TransitionResult emptyResult = new TransitionResult(Map.of());
                     List<CbrOutcomeData> cbrOutcomes = cbrTracker.matchOutcomes(
                             tenancyId, emptyResult, desired);
