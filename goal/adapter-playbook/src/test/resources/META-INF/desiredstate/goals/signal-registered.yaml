@@ -3,7 +3,7 @@ schema: goal
 ---
 #@goal(signal-registered)
 #@description("Signal number registered and verified")
-#@requires(signal-cli-running, capability=signal-number)
+#@requires(signal-cli-running, capability: signal-number)
 #@approval-required
 
 satisfied-when:
