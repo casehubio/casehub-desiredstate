@@ -19,26 +19,34 @@ public record GoalDefinition(
         int priority,
         String forEach,
         HumanGating humanGating,
-        List<GoalOutput> outputs) {
+        List<GoalOutput> outputs,
+        List<ResolvedStep> rollback) {
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
                           List<ResolvedStep> achieve, Map<String, Object> metadata, int priority) {
-        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null, HumanGating.NONE, List.of());
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, null, HumanGating.NONE, List.of(), List.of());
     }
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
                           List<ResolvedStep> achieve, Map<String, Object> metadata, int priority,
                           String forEach) {
-        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, HumanGating.NONE, List.of());
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, HumanGating.NONE, List.of(), List.of());
     }
 
     public GoalDefinition(String name, String description, Set<String> provides,
                           List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
                           List<ResolvedStep> achieve, Map<String, Object> metadata, int priority,
                           String forEach, HumanGating humanGating) {
-        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, humanGating, List.of());
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, humanGating, List.of(), List.of());
+    }
+
+    public GoalDefinition(String name, String description, Set<String> provides,
+                          List<GoalRequirement> requires, List<ConditionProbe> satisfiedWhen,
+                          List<ResolvedStep> achieve, Map<String, Object> metadata, int priority,
+                          String forEach, HumanGating humanGating, List<GoalOutput> outputs) {
+        this(name, description, provides, requires, satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs, List.of());
     }
 
     public GoalDefinition {
@@ -57,6 +65,8 @@ public record GoalDefinition(
         if (humanGating == null) {humanGating = HumanGating.NONE;}
         if (outputs == null) {outputs = List.of();}
         outputs = List.copyOf(outputs);
+        if (rollback == null) {rollback = List.of();}
+        rollback = List.copyOf(rollback);
     }
 
     public boolean hasForEach() {
@@ -79,6 +89,7 @@ public record GoalDefinition(
         private       String                forEach;
         private       HumanGating           humanGating   = HumanGating.NONE;
         private       List<GoalOutput>      outputs       = List.of();
+        private       List<ResolvedStep>    rollback      = List.of();
 
         private Builder(String name) {
             this.name = name;
@@ -134,9 +145,14 @@ public record GoalDefinition(
                                                                              return this;
                                                                          }
 
+        public Builder rollback(List<ResolvedStep> rollback)             {
+                                                                             this.rollback = rollback;
+                                                                             return this;
+                                                                         }
+
         public GoalDefinition build() {
             return new GoalDefinition(name, description, provides, requires,
-                                      satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs);
+                                      satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs, rollback);
         }
     }
 }

@@ -10,12 +10,16 @@ import io.casehub.desiredstate.api.NodeId;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
 import io.casehub.desiredstate.goal.InMemoryGoalRegistry;
+import io.casehub.desiredstate.goal.InMemoryGoalResolutionStore;
+import io.casehub.desiredstate.goal.Resolution;
+import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
 import io.casehub.desiredstate.goal.resolver.GoalResolver;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -140,6 +144,54 @@ class GoalGraphCompilerTest {
         DesiredStateGraph graph = ((CompilationResult.SingleGraph) result).graph();
         DesiredNode       node  = graph.nodes().get(NodeId.of("ungated"));
         assertThat(node.humanGating()).isEqualTo(HumanGating.NONE);
+    }
+
+    @Test
+    void compile_embedsResolvedOutputsFromStore() {
+        var store = new InMemoryGoalResolutionStore();
+        store.store("goal-a", Resolution.of("provider-x", Map.of("endpoint", "http://example.com")));
+        var compilerWithStore = new GoalGraphCompiler(store);
+
+        GoalDefinition def = GoalDefinition.builder("goal-a").build();
+        ResolvedGoalGraph graph = new ResolvedGoalGraph(
+                List.of(new ResolvedGoal(def, false)), List.of());
+
+        CompilationResult result = compilerWithStore.compile(graph, factory);
+        DesiredStateGraph dsGraph = ((CompilationResult.SingleGraph) result).graph();
+        DesiredNode node = dsGraph.nodes().get(NodeId.of("goal-a"));
+        GoalNodeSpec spec = (GoalNodeSpec) node.spec();
+
+        assertThat(spec.resolvedOutputs()).containsEntry("endpoint", "http://example.com");
+    }
+
+    @Test
+    void compile_emptyOutputsWhenNoResolution() {
+        var compilerWithStore = new GoalGraphCompiler(new InMemoryGoalResolutionStore());
+
+        GoalDefinition def = GoalDefinition.builder("goal-a").build();
+        ResolvedGoalGraph graph = new ResolvedGoalGraph(
+                List.of(new ResolvedGoal(def, false)), List.of());
+
+        CompilationResult result = compilerWithStore.compile(graph, factory);
+        DesiredStateGraph dsGraph = ((CompilationResult.SingleGraph) result).graph();
+        DesiredNode node = dsGraph.nodes().get(NodeId.of("goal-a"));
+        GoalNodeSpec spec = (GoalNodeSpec) node.spec();
+
+        assertThat(spec.resolvedOutputs()).isEmpty();
+    }
+
+    @Test
+    void compile_emptyOutputsWhenNoStore() {
+        GoalDefinition def = GoalDefinition.builder("goal-a").build();
+        ResolvedGoalGraph graph = new ResolvedGoalGraph(
+                List.of(new ResolvedGoal(def, false)), List.of());
+
+        CompilationResult result = compiler.compile(graph, factory);
+        DesiredStateGraph dsGraph = ((CompilationResult.SingleGraph) result).graph();
+        DesiredNode node = dsGraph.nodes().get(NodeId.of("goal-a"));
+        GoalNodeSpec spec = (GoalNodeSpec) node.spec();
+
+        assertThat(spec.resolvedOutputs()).isEmpty();
     }
 
 }
