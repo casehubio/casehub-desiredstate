@@ -6,7 +6,6 @@ schema: goal
 #@provides(signal-number)
 #@priority(10)
 
-
 satisfied-when:
   - command-check:
       command: echo phone-set

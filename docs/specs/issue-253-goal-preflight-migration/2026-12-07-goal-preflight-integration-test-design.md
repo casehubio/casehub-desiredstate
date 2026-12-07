@@ -31,8 +31,8 @@ step sequence generation.
 2. **Test goal YAML files** — 6 Signal-shaped goals as test resources:
    - `signal-cli-installed` — leaf node, provides `command:signal-cli`, satisfied-when: `command-check`
    - `signal-cli-running` — requires `signal-cli-installed`, satisfied-when: `health-check`
-   - `signal-phone-manual` — provides `signal-number`, priority 10, cost 1 (no requirements)
-   - `signal-phone-from-provider` — provides `signal-number`, priority 5, cost 2, requires capability `sms/receive`
+   - `signal-phone-manual` — provides `signal-number`, priority 10 (no requirements)
+   - `signal-phone-from-provider` — provides `signal-number`, priority 5, requires capability `sms/receive`
    - `sms-receive` — provides `sms`, `sms/receive`, priority 5
    - `signal-registered` — root goal, requires `signal-cli-running` + capability `signal-number`, human-gating `PROVISION_ONLY`
 

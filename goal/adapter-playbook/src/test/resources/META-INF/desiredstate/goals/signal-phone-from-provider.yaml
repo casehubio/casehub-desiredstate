@@ -5,7 +5,6 @@ schema: goal
 #@description("Select from a configured SMS provider")
 #@provides(signal-number)
 #@priority(5)
-
 #@requires(capability: sms, sub: receive)
 
 satisfied-when:

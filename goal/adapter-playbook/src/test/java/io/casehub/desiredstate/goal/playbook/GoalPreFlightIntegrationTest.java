@@ -43,8 +43,8 @@ class GoalPreFlightIntegrationTest {
                     "signal-registered", registry, goal -> false);
 
             assertThat(graph.goals())
-                    .as("All goals in the chain should be resolved")
-                    .hasSizeGreaterThanOrEqualTo(4);
+                    .as("Resolution chain: cli-installed, cli-running, phone-manual, registered")
+                    .hasSize(4);
 
             PreFlightSequence seq = adapter.adapt(graph);
 
