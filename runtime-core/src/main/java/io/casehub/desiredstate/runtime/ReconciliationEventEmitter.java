@@ -226,4 +226,28 @@ public class ReconciliationEventEmitter {
             throw new RuntimeException("Failed to serialize CloudEvent data", e);
         }
     }
+
+    public CloudEvent cascadeTriggered(io.casehub.desiredstate.runtime.composition.CascadeTriggeredData data) {
+        return base(DesiredStateEventTypes.CASCADE_TRIGGERED)
+                       .withSubject(data.tenancyId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
+
+    public CloudEvent cascadeCompleted(io.casehub.desiredstate.runtime.composition.CascadeCompletedData data) {
+        return base(DesiredStateEventTypes.CASCADE_COMPLETED)
+                       .withSubject(data.tenancyId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
+
+    public CloudEvent cascadeDomainRecompiled(io.casehub.desiredstate.runtime.composition.CascadeDomainRecompiledData data) {
+        return base(DesiredStateEventTypes.CASCADE_DOMAIN_RECOMPILED)
+                       .withSubject(data.tenancyId())
+                       .withExtension("tenancyid", data.tenancyId())
+                       .withData("application/json", serialize(data))
+                       .build();
+    }
 }

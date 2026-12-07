@@ -46,4 +46,11 @@ public final class DesiredStateEventTypes {
     public static final String ROLLBACK_MANUALLY_RESOLVED =
             "io.casehub.desiredstate.rollback.manually-resolved";
 
+
+    public static final String CASCADE_TRIGGERED         =
+            "io.casehub.desiredstate.composition.cascade-triggered";
+    public static final String CASCADE_COMPLETED         =
+            "io.casehub.desiredstate.composition.cascade-completed";
+    public static final String CASCADE_DOMAIN_RECOMPILED =
+            "io.casehub.desiredstate.composition.cascade-domain-recompiled";
 }

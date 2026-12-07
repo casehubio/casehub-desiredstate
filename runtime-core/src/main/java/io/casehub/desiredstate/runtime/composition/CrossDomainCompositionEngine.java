@@ -43,10 +43,20 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
 
     private final ConcurrentHashMap<String, TenantCompositionState> tenantStates = new ConcurrentHashMap<>();
     private final Object recomposeLock = new Object();
+    private final io.casehub.desiredstate.runtime.ReconciliationEventEmitter eventEmitter;
+    private final java.util.function.Consumer<io.cloudevents.CloudEvent> cloudEventSink;
+
 
     public CrossDomainCompositionEngine(DesiredStateGraphFactory graphFactory) {
-        this.graphFactory = graphFactory;
+        this(graphFactory, null, null);
     }
+
+    public CrossDomainCompositionEngine(DesiredStateGraphFactory graphFactory, io.casehub.desiredstate.runtime.ReconciliationEventEmitter eventEmitter, java.util.function.Consumer<io.cloudevents.CloudEvent> cloudEventSink) {
+        this.graphFactory   = graphFactory;
+        this.eventEmitter   = eventEmitter;
+        this.cloudEventSink = cloudEventSink;
+    }
+
 
     public void registerDomain(DomainRegistration registration) {
         if (composed) {
@@ -92,7 +102,16 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
         Map<DomainId, Map<DomainId, ProvidesChange>> pending = new LinkedHashMap<>();
         addAffectedDownstream(triggerDomain, initialChange, pending);
 
-        TenantCompositionState currentState = tenantState;
+        if (eventEmitter != null) {
+            emitEvent(eventEmitter.cascadeTriggered(new CascadeTriggeredData(
+                    tenancyId, triggerDomain.value(),
+                    initialChange.added().stream().map(NodeType::value).collect(java.util.stream.Collectors.toSet()),
+                    initialChange.removed().stream().map(NodeType::value).collect(java.util.stream.Collectors.toSet()),
+                    pending.size())));
+        }
+
+        TenantCompositionState currentState      = tenantState;
+        List<String>           recompiledDomains = new ArrayList<>();
 
         for (DomainId domainId : topologicalOrder) {
             if (!pending.containsKey(domainId)) {continue;}
@@ -121,6 +140,11 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
                 }
                 for (NodeType required : removedTypes) {
                     if (!allProvided.contains(required)) {
+                        if (eventEmitter != null) {
+                            emitEvent(eventEmitter.cascadeCompleted(new CascadeCompletedData(
+                                    tenancyId, triggerDomain.value(), recompiledDomains, true,
+                                    "Domain '" + domainId.value() + "' requires '" + required.value() + "' but no domain provides it")));
+                        }
                         throw new IllegalStateException("Domain '" + domainId.value() + "' requires NodeType '" + required.value() + "' but it was removed during cascade and no domain provides it. Domain '" + domainId.value() + "' has no CascadeRecompiler to adapt. Register a CascadeRecompiler or ensure upstream domains preserve required types.");
                     }
                 }
@@ -130,16 +154,33 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
             CascadeContext              context = new CascadeContext(addedTypes, removedTypes, upstreamChanges, currentState.phases().get(domainId).currentGraph(), actual, tenancyId);
             Optional<CompilationResult> result  = reg.cascadeRecompiler().recompile(context, factory);
 
+            boolean providesChanged = false;
             if (result.isPresent()) {
                 currentState = currentState.withPhase(domainId, currentState.phases().get(domainId).withResult(result.get()));
                 Set<NodeType>  newEffective = effectiveProvides(currentState.phases().get(domainId).currentGraph());
                 ProvidesChange newChange    = detectProvidesChange(domainId, newEffective, currentState);
-                currentState = currentState.withEffectiveProvides(domainId, newEffective);
-                if (!newChange.isEmpty()) {
+                currentState    = currentState.withEffectiveProvides(domainId, newEffective);
+                providesChanged = !newChange.isEmpty();
+                if (providesChanged) {
                     addAffectedDownstream(domainId, newChange, pending);
                 }
+                recompiledDomains.add(domainId.value());
+            }
+
+            if (eventEmitter != null) {
+                emitEvent(eventEmitter.cascadeDomainRecompiled(new CascadeDomainRecompiledData(
+                        tenancyId, triggerDomain.value(), domainId.value(),
+                        addedTypes.stream().map(NodeType::value).collect(java.util.stream.Collectors.toSet()),
+                        removedTypes.stream().map(NodeType::value).collect(java.util.stream.Collectors.toSet()),
+                        result.isPresent(), providesChanged)));
             }
         }
+
+        if (eventEmitter != null) {
+            emitEvent(eventEmitter.cascadeCompleted(new CascadeCompletedData(
+                    tenancyId, triggerDomain.value(), recompiledDomains, false, null)));
+        }
+
         return currentState;
     }
 
@@ -160,6 +201,12 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
             if (affected) {
                 pending.computeIfAbsent(downId, k -> new LinkedHashMap<>()).put(source, change);
             }
+        }
+    }
+
+    private void emitEvent(io.cloudevents.CloudEvent event) {
+        if (cloudEventSink != null) {
+            cloudEventSink.accept(event);
         }
     }
 
@@ -337,9 +384,12 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
 
     private DesiredStateGraph addCrossDomainEdges(DesiredStateGraph composed, TenantCompositionState tenantState) {
         Map<NodeType, DomainId> providerOf = new LinkedHashMap<>();
-        for (DomainId id : topologicalOrder)
-            for (NodeType t : domainConfigs.get(id).provides())
+        for (DomainId id : topologicalOrder) {
+            Set<NodeType> provides = tenantState.effectiveProvides().get(id);
+            if (provides == null) provides = domainConfigs.get(id).provides();
+            for (NodeType t : provides)
                 providerOf.put(t, id);
+        }
 
         for (DomainId domainId : topologicalOrder) {
             var reg = domainConfigs.get(domainId);
