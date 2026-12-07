@@ -189,7 +189,12 @@ public record GoalEdge(String parent, String child, GoalRequirement requirement)
 ```java
 public record ResolvedGoalGraph(
         List<ResolvedGoal> goals,
-        List<GoalEdge> edges) {
+        List<GoalEdge> edges,
+        Map<String, List<GoalOutput>> goalOutputs) {
+
+    public ResolvedGoalGraph(List<ResolvedGoal> goals, List<GoalEdge> edges) {
+        this(goals, edges, Map.of());
+    }
 
     // Backward-compatible derived view
     public Set<String> dependenciesOf(String goalName) {
@@ -204,6 +209,12 @@ public record ResolvedGoalGraph(
         return edges.stream()
                 .filter(e -> e.parent().equals(goalName))
                 .toList();
+    }
+
+    public ResolvedGoal findGoal(String goalName) {
+        return goals.stream()
+                .filter(g -> g.name().equals(goalName))
+                .findFirst().orElse(null);
     }
 
     // ... existing methods (isEmpty, unsatisfied, empty) ...
@@ -275,8 +286,8 @@ public class GoalInvalidationEngine {
                 switch (consumed.impact()) {
                     case DESTRUCTIVE -> shouldInvalidate = true;
                     case CHECK -> {
-                        GoalDefinition consumerGoal = findGoal(edge.child(), graph);
-                        if (consumerGoal != null && !stateEvaluator.isSatisfied(consumerGoal)) {
+                        ResolvedGoal resolved = graph.findGoal(edge.child());
+                        if (resolved != null && !stateEvaluator.isSatisfied(resolved.goal())) {
                             shouldInvalidate = true;
                         }
                     }
@@ -321,10 +332,13 @@ public record ResolutionChanged(String goalName,
                                  Resolution oldResolution,
                                  Resolution newResolution) {}
 
-@ApplicationScoped
+@Decorator
+@Priority(Interceptor.Priority.APPLICATION)
 public class ResolutionChangeDecorator implements GoalResolutionStore {
-    private final GoalResolutionStore delegate;
-    private final Event<ResolutionChanged> event;
+    @Inject @Delegate
+    private GoalResolutionStore delegate;
+    @Inject
+    private Event<ResolutionChanged> event;
     private static final ThreadLocal<Boolean> SUPPRESS = ThreadLocal.withInitial(() -> false);
 
     @Override
@@ -343,30 +357,38 @@ public class ResolutionChangeDecorator implements GoalResolutionStore {
         finally { SUPPRESS.set(false); }
     }
 
-    // delegate remaining methods...
+    // delegate remaining methods to @Delegate...
 }
 ```
+
+Uses CDI `@Decorator` with `@Delegate` injection — the standard platform pattern for transparently wrapping an SPI bean. The decorator intercepts `store()` calls, the underlying store implementation is unmodified.
 
 **Module:** `goal/runtime` (CDI wiring tier)
 
 ### Invalidation Observer
+
+The observer holds a reference to the last-computed `ResolvedGoalGraph`, updated each time `GoalResolver.plan()` runs. This is the graph the invalidation engine walks.
 
 ```java
 @ApplicationScoped
 public class GoalInvalidationObserver {
     private final GoalInvalidationEngine engine;
     private final GoalResolver resolver;
+    private volatile ResolvedGoalGraph lastResolvedGraph;
     // ... other dependencies for re-plan + compile + updateDesired
 
     public void onResolutionChanged(@Observes ResolutionChanged event) {
+        if (lastResolvedGraph == null) return;
+
         // 1. Detect invalidation
         InvalidationResult result = engine.invalidate(
-                event.goalName(), currentResolvedGraph());
+                event.goalName(), lastResolvedGraph);
 
         if (!result.hasInvalidations()) return;
 
         // 2. Re-plan
         ResolvedGoalGraph newGraph = resolver.plan(targetGoal, registry, stateEvaluator);
+        lastResolvedGraph = newGraph;
 
         // 3. Compile and feed to DS runtime
         CompilationResult compiled = goalGraphCompiler.compile(newGraph);
@@ -397,12 +419,12 @@ public record CausalLink(String outputName, ImpactKind impact) {
     }
 }
 
-// ImpactKind re-exported from goal/api or duplicated as a DS-level enum
-// to avoid goal→api dependency. Decision: duplicate as a simple 3-value enum.
 public enum ImpactKind { NONE, DESTRUCTIVE, CHECK }
 ```
 
 **Module:** `api/` (DS foundation)
+
+`ImpactKind` is duplicated as a DS-level enum (not imported from `goal/api`) to avoid a foundation→goal dependency. `GoalGraphCompiler` maps between the two via `valueOf()` — they are structurally identical 3-value enums.
 
 ### Dependency Enrichment
 
