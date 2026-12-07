@@ -100,12 +100,18 @@ public class GoalYamlParser {
                                         : AnnotationMap.empty();
         List<ResolvedStep> achieve = parseAchieve(root, stepAnnotations);
 
+        String rollbackSection = extractRollbackSection(rawYaml);
+        AnnotationMap rollbackAnnotations = rollbackSection != null
+                                             ? AnnotationExtractor.extractSection(rollbackSection)
+                                             : AnnotationMap.empty();
+        List<ResolvedStep> rollback = parseRollback(root, rollbackAnnotations);
+
         Map<String, Object>  metadata    = parseMetadata(documentAnnotations);
         HumanGating          humanGating = parseHumanGating(documentAnnotations);
         List<GoalOutput>     outputs     = resolveOutputs(documentAnnotations);
 
         GoalDefinition goal = new GoalDefinition(name, description, provides, requires,
-                                                 satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs);
+                                                 satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs, rollback);
         return new GoalParseResult(goal, documentAnnotations);
     }
 
@@ -273,6 +279,35 @@ public class GoalYamlParser {
         return result;
     }
 
+    private List<ResolvedStep> parseRollback(JsonNode root, AnnotationMap stepAnnotations) {
+        if (!root.has("rollback")) {return List.of();}
+        JsonNode node = root.get("rollback");
+        if (!node.isArray() || node.isEmpty()) {return List.of();}
+        if (pluginRegistry != null) {
+            List<Map<String, Object>> rawSteps = YAML.convertValue(
+                    node, new TypeReference<>() {});
+            return Walker.resolve(rawSteps, pluginRegistry, stepAnnotations);
+        }
+        List<ResolvedStep> result = new ArrayList<>();
+        if (node.isArray()) {
+            node.forEach(item -> {
+                if (item.isObject()) {
+                    String              when       = item.has("when") ? item.get("when").asText() : null;
+                    Map<String, Object> decorators = when != null ? Map.of("when", when) : Map.of();
+                    item.fields().forEachRemaining(e -> {
+                        if (!"when".equals(e.getKey())) {
+                            String              stepType = e.getKey();
+                            Map<String, Object> params   = nodeToMap(e.getValue());
+                            result.add(new ResolvedStep.PluginStep(
+                                    stepType, stepType, Map.copyOf(params), decorators));
+                        }
+                    });
+                }
+            });
+        }
+        return result;
+    }
+
     private Map<String, Object> parseMetadata(AnnotationMap annotations) {
         Map<String, Object> metadata = new HashMap<>();
         annotations.forDocument("cost").ifPresent(a ->
@@ -316,6 +351,33 @@ public class GoalYamlParser {
             }
             int indent = line.length() - line.stripLeading().length();
             if (indent <= achieveIndent) {break;}
+            sb.append(line).append('\n');
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
+    static String extractRollbackSection(String rawYaml) {
+        String[] lines          = rawYaml.split("\n");
+        int      rollbackStart  = -1;
+        int      rollbackIndent = -1;
+        for (int i = 0; i < lines.length; i++) {
+            String trimmed = lines[i].stripLeading();
+            if (trimmed.startsWith("rollback:")) {
+                rollbackStart  = i + 1;
+                rollbackIndent = lines[i].length() - trimmed.length();
+                break;
+            }
+        }
+        if (rollbackStart < 0) {return null;}
+        StringBuilder sb = new StringBuilder();
+        for (int i = rollbackStart; i < lines.length; i++) {
+            String line = lines[i];
+            if (line.isBlank() || line.stripLeading().startsWith("#")) {
+                sb.append(line).append('\n');
+                continue;
+            }
+            int indent = line.length() - line.stripLeading().length();
+            if (indent <= rollbackIndent) {break;}
             sb.append(line).append('\n');
         }
         return sb.isEmpty() ? null : sb.toString();

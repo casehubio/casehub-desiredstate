@@ -444,4 +444,45 @@ class GoalYamlParserTest {
         GoalRequirement.Named named = (GoalRequirement.Named) goal.requires().getFirst();
         assertThat(named.consumes()).isEmpty();
     }
+
+    @Test
+    void parsesRollbackSteps() throws IOException {
+        String yaml = """
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(register-signal)
+                      #@provides(signal-registration)
+                      achieve:
+                        - json-rpc:
+                            method: register
+                            params:
+                              account: "${number}"
+                      rollback:
+                        - json-rpc:
+                            method: unregister
+                            params:
+                              account: "${number}"
+                      """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        assertThat(goal.rollback()).hasSize(1);
+        assertThat(goal.rollback().getFirst())
+                .isInstanceOf(io.casehub.yaml.step.catalog.ResolvedStep.PluginStep.class);
+    }
+
+    @Test
+    void rollbackDefaultsToEmptyWhenAbsent() throws IOException {
+        String yaml = """
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(simple-goal)
+                      #@provides(something)
+                      achieve:
+                        - shell:
+                            command: echo hello
+                      """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        assertThat(goal.rollback()).isEmpty();
+    }
 }
