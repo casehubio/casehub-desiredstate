@@ -468,14 +468,13 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
             TenantCompositionState current         = tenantStates.get(tenancyId);
             if (current == null) {return;}
 
-            for (var entry : current.phases().entrySet()) {
-                DomainId         domainId   = entry.getKey();
-                DomainPhaseState phaseState = entry.getValue();
+            for (DomainId domainId : topologicalOrder) {
+                DomainPhaseState phaseState = current.phases().get(domainId);
                 if (!phaseState.hasLifecycle() || phaseState.isAtFinalPhase()) {continue;}
 
-                CompilationResult.Lifecycle                     lc           = (CompilationResult.Lifecycle) phaseState.currentResult();
-                Phase currentPhase = lc.phases().get(phaseState.phaseIndex());
-                CompletionCondition condition    = currentPhase.completionCondition();
+                CompilationResult.Lifecycle lc           = (CompilationResult.Lifecycle) phaseState.currentResult();
+                Phase                       currentPhase = lc.phases().get(phaseState.phaseIndex());
+                CompletionCondition         condition    = currentPhase.completionCondition();
 
                 DesiredStateGraph domainGraph = phaseState.currentGraph();
                 if (condition.isComplete(domainGraph, actual)) {
@@ -484,6 +483,17 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
                     LOG.info("Domain '" + domainId.value() + "' phase transition: '"
                              + currentPhase.id() + "' → '"
                              + lc.phases().get(phaseState.phaseIndex() + 1).id() + "'");
+
+                    Set<NodeType> newEffective = effectiveProvides(
+                            current.phases().get(domainId).currentGraph());
+                    ProvidesChange change = detectProvidesChange(
+                            domainId, newEffective, current);
+                    current = current.withEffectiveProvides(domainId, newEffective);
+
+                    if (!change.isEmpty()) {
+                        current = cascadeRecompilation(
+                                domainId, change, current, tenancyId, actual, graphFactory);
+                    }
                 }
             }
 
