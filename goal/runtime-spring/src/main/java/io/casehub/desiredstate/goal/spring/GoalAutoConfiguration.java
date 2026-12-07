@@ -77,8 +77,10 @@ public class GoalAutoConfiguration {
     @Bean
     @ConditionalOnMissingBean
     public GoalNodeProvisioner goalNodeProvisioner(ObjectProvider<StepRunner> stepRunnerProvider) {
-        StepRunner runner = stepRunnerProvider.getIfAvailable(
-                () -> (step, resolver) -> io.casehub.yaml.plugin.api.Result.of(java.util.Map.of()));
+        StepRunner runner = stepRunnerProvider.getIfAvailable(() -> {
+            java.util.logging.Logger.getLogger(GoalAutoConfiguration.class.getName()).warning("No StepRunner available — GoalNodeProvisioner will no-op all steps");
+            return (step, resolver) -> io.casehub.yaml.plugin.api.Result.of(java.util.Map.of());
+        });
         return new GoalNodeProvisioner(runner);
     }
 

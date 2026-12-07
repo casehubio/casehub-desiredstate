@@ -88,7 +88,13 @@ public class GoalRuntimeBeans {
     @DefaultBean
     @ApplicationScoped
     public GoalNodeProvisioner goalNodeProvisioner(Instance<StepRunner> stepRunnerInstance) {
-        StepRunner runner = stepRunnerInstance.isResolvable() ? stepRunnerInstance.get() : (step, resolver) -> io.casehub.yaml.plugin.api.Result.of(java.util.Map.of());
+        StepRunner runner;
+        if (stepRunnerInstance.isResolvable()) {
+            runner = stepRunnerInstance.get();
+        } else {
+            java.util.logging.Logger.getLogger(GoalRuntimeBeans.class.getName()).warning("No StepRunner available — GoalNodeProvisioner will no-op all steps");
+            runner = (step, resolver) -> io.casehub.yaml.plugin.api.Result.of(java.util.Map.of());
+        }
         return new GoalNodeProvisioner(runner);
     }
 

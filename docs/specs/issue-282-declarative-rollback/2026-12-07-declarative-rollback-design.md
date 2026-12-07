@@ -20,11 +20,11 @@ provides: [signal-registration]
 achieve:
   - json-rpc:
       method: register
-      params: { account: "${number}" }
+      params: { account: "${var.number}" }
 rollback:
   - json-rpc:
       method: unregister
-      params: { account: "${number}" }
+      params: { account: "${var.number}" }
 ```
 
 The `rollback:` block follows the same syntax as `achieve:` — a list of steps

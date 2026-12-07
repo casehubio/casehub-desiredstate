@@ -10,6 +10,7 @@ import io.casehub.desiredstate.api.ProvisionContext;
 import io.casehub.desiredstate.api.ProvisionResult;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
+import io.casehub.yaml.core.resolver.VariableResolver;
 import io.casehub.yaml.plugin.api.Result;
 import io.casehub.yaml.step.catalog.ResolvedStep;
 import io.casehub.yaml.step.eval.StepRunner;
@@ -19,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -136,6 +138,30 @@ class GoalNodeProvisionerTest {
                 new DeprovisionContext("tenant-1", EMPTY_GRAPH));
 
         assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+    }
+
+    @Test
+    void deprovision_passesResolvedOutputsAsVariables() {
+        AtomicReference<VariableResolver> capturedResolver = new AtomicReference<>();
+        StepRunner capturingRunner = (step, resolver) -> {
+            capturedResolver.set(resolver);
+            return Result.of(Map.of());
+        };
+        GoalNodeProvisioner capturingProvisioner = new GoalNodeProvisioner(capturingRunner);
+
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "json-rpc", "unregister", Map.of("account", "${var.number}"), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("number", "+1234"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        capturingProvisioner.deprovision(node, new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(capturedResolver.get()).isNotNull();
+        String resolved = capturedResolver.get().resolveString("${var.number}", "test");
+        assertThat(resolved).isEqualTo("+1234");
     }
 
     @Test
