@@ -23,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.context.annotation.Bean;
 
 import java.util.List;
@@ -68,6 +69,24 @@ public class GoalAutoConfiguration {
     public GoalInvalidationEngine goalInvalidationEngine(
             GoalInvalidationCheckRegistry registry) {
         return new GoalInvalidationEngine(registry);
+    }
+
+    @Bean
+    static ResolutionChangeStoreBeanPostProcessor resolutionChangeStoreBeanPostProcessor(
+            ApplicationEventPublisher publisher) {
+        return new ResolutionChangeStoreBeanPostProcessor(publisher);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    public SpringGoalInvalidationObserver springGoalInvalidationObserver(
+            GoalInvalidationEngine engine,
+            GoalPlanner planner,
+            GoalRegistry registry,
+            GoalStateEvaluator stateEvaluator,
+            GoalResolutionStore resolutionStore) {
+        return new SpringGoalInvalidationObserver(engine, planner, registry,
+                                                   stateEvaluator, resolutionStore);
     }
 
     @Bean

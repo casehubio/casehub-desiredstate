@@ -2,6 +2,7 @@ package io.casehub.desiredstate.goal.runtime;
 
 import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.Resolution;
+import io.casehub.desiredstate.goal.ResolutionChanged;
 import jakarta.annotation.Priority;
 import jakarta.decorator.Decorator;
 import jakarta.decorator.Delegate;

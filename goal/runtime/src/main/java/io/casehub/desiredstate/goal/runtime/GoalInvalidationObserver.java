@@ -6,6 +6,7 @@ import io.casehub.desiredstate.goal.GoalRegistry;
 import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.GoalStateEvaluator;
 import io.casehub.desiredstate.goal.InvalidationResult;
+import io.casehub.desiredstate.goal.ResolutionChanged;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
 import jakarta.annotation.PreDestroy;
