@@ -26,18 +26,18 @@ The DS reconciliation loop handles rollback (pruning invalidated nodes) and re-a
 
 ### Information Flow
 
-Causal link data must survive compilation from goal graph to DS graph. Without this, the DS layer cannot make invalidation-aware decisions.
+Causal link data lives entirely in the goal layer. The invalidation engine consumes it at the goal level before compilation. The DS layer's `Dependency(from, to)` is unchanged — no metadata pushed through compilation.
 
 ```
-GoalDefinition.outputs          →  GoalOutput(name, type)
+GoalDefinition.outputs          →  GoalOutput(name)
 GoalRequirement.consumes        →  ConsumedOutput(outputName, impact)
 ResolvedGoalGraph.edges         →  GoalEdge(parent, child, requirement)
+GoalInvalidationEngine          ←  walks edges, reads consumes/impact
                                         ↓ GoalGraphCompiler
-Dependency(from, to, metadata)  ←  DependencyMetadata(causalLinks)
-DesiredStateGraph               →  TransitionPlanner (invalidation-aware diff)
+Dependency(from, to)            ←  unchanged — no metadata
 ```
 
-Non-goal surfaces (YAML, annotations, bridges, Eidos) emit `Dependency` with null metadata — no regression.
+Non-goal surfaces (YAML, annotations, bridges, Eidos) emit `Dependency` as-is — no regression.
 
 ## Data Model
 
@@ -48,12 +48,9 @@ A goal declares what values completing it makes available. These are schema decl
 ```java
 package io.casehub.desiredstate.goal;
 
-public enum GoalOutputType { STRING, NUMBER, BOOLEAN, OBJECT }
-
-public record GoalOutput(String name, GoalOutputType type) {
+public record GoalOutput(String name) {
     public GoalOutput {
         Objects.requireNonNull(name, "output name must not be null");
-        Objects.requireNonNull(type, "output type must not be null");
     }
 }
 ```
@@ -83,7 +80,7 @@ package io.casehub.desiredstate.goal;
 public enum ImpactKind {
     NONE,         // data-flow documentation only — invalidation engine ignores
     DESTRUCTIVE,  // change invalidates the consuming goal unconditionally
-    CHECK         // change triggers GoalStateEvaluator re-check on the consumer
+    CHECK         // change triggers GoalInvalidationCheck on the consumer
 }
 
 public record ConsumedOutput(String outputName, ImpactKind impact) {
@@ -151,8 +148,45 @@ The three tiers from the issue emerge naturally from the consumes/impact model:
 | Tier | Consumes | Impact | Behavior |
 |------|----------|--------|----------|
 | 1 — No cascade | Empty `consumes` list | — | Ordering only. Parent is a precondition gate, not a data source. Resolution change has no effect on consumer. |
-| 2 — Unconditional cascade | Non-empty `consumes`, all DESTRUCTIVE | DESTRUCTIVE | Any resolution change invalidates the consumer. Consumer is marked unsatisfied, cascade continues to its dependents. |
-| 3 — Conditional cascade | Non-empty `consumes`, mixed impacts | CHECK | Resolution change triggers `GoalStateEvaluator.isSatisfied()` on the consumer. If still satisfied, no cascade. If unsatisfied, cascade as DESTRUCTIVE. |
+| 2 — Unconditional cascade | Non-empty `consumes`, all DESTRUCTIVE | DESTRUCTIVE | Change to any consumed output invalidates the consumer unconditionally. Consumer is marked unsatisfied, cascade continues to its dependents. |
+| 3 — Conditional cascade | Non-empty `consumes`, any CHECK | CHECK | Change to a CHECK-consumed output triggers `GoalInvalidationCheck` on the consumer. If the check says invalidated, cascade as DESTRUCTIVE. If not, stop. |
+
+### Resolution Enrichment
+
+`Resolution` gains output values to enable output-level change detection:
+
+```java
+public record Resolution(
+        String selectedGoalName,
+        Map<String, Object> outputValues,  // NEW — current output values
+        Instant resolvedAt,
+        String confirmedBy) {
+
+    public Resolution {
+        Objects.requireNonNull(selectedGoalName, "selectedGoalName must not be null");
+        if (outputValues == null) outputValues = Map.of();
+        outputValues = Map.copyOf(outputValues);
+        if (resolvedAt == null) resolvedAt = Instant.now();
+    }
+
+    // Backward-compatible factories
+    public static Resolution of(String selectedGoalName) {
+        return new Resolution(selectedGoalName, Map.of(), Instant.now(), null);
+    }
+
+    public static Resolution of(String selectedGoalName, String confirmedBy) {
+        return new Resolution(selectedGoalName, Map.of(), Instant.now(), confirmedBy);
+    }
+
+    public static Resolution of(String selectedGoalName, Map<String, Object> outputValues) {
+        return new Resolution(selectedGoalName, outputValues, Instant.now(), null);
+    }
+}
+```
+
+**Module:** `goal/api`
+
+Existing callers use `Resolution.of(name)` or `Resolution.of(name, confirmedBy)` — no breaking change. Output values default to empty. When a consumer stores a resolution with output values, the decorator can detect output-level changes.
 
 ### GoalEdge — Rich edge type on ResolvedGoalGraph
 
@@ -175,7 +209,7 @@ public record GoalEdge(String parent, String child, GoalRequirement requirement)
         };
     }
 
-    public boolean isStructural() {
+    public boolean causesCascade() {
         return !consumes().isEmpty()
                && consumes().stream().anyMatch(c -> c.impact() != ImpactKind.NONE);
     }
@@ -225,71 +259,105 @@ public record ResolvedGoalGraph(
 
 ## Invalidation Engine
 
+### GoalInvalidationCheck SPI
+
+Change-aware invalidation check for CHECK-tier edges. The invalidation engine calls this when a consumed output with `ImpactKind.CHECK` has changed, passing the specific change context.
+
+```java
+package io.casehub.desiredstate.goal;
+
+@FunctionalInterface
+public interface GoalInvalidationCheck {
+    boolean isInvalidated(String goalName,
+                          Set<String> changedOutputs,
+                          Map<String, Object> oldValues,
+                          Map<String, Object> newValues);
+}
+```
+
+**Module:** `goal/api`
+
+Implementations are CDI/Spring beans discovered by goal name convention (e.g., `@Named("signal-registered")`) or via a registry pattern. The default implementation returns `true` (conservative — treat CHECK as DESTRUCTIVE when no specific check is registered).
+
+This SPI replaces the issue's raw-string `GoalInvalidationCheck(goalName, changedField, oldValue, newValue)` with an outputs-aware design that integrates with the consumes model. The engine provides the set of changed output names and their old/new values — the check decides whether the specific change matters.
+
 ### GoalInvalidationEngine
 
-Detection-only. Walks the enriched graph forward from a changed goal, determines which downstream goals are invalidated, marks them unsatisfied, then triggers re-planning.
+Detection-only. Pure computation — no concurrency mechanism. Serialization is the observer's responsibility.
+
+Walks the enriched graph forward from a changed goal, determines which downstream goals are invalidated based on output-level change detection.
 
 ```java
 package io.casehub.desiredstate.goal;
 
 public class GoalInvalidationEngine {
-    private final GoalStateEvaluator stateEvaluator;
-    private final GoalResolutionStore resolutionStore;
-    private final AtomicBoolean cascadeInProgress = new AtomicBoolean(false);
-    private final Queue<String> pendingCascades = new ConcurrentLinkedQueue<>();
+    private final GoalInvalidationCheck invalidationCheck;
     private static final double CASCADE_ABORT_THRESHOLD = 0.5;
 
+    public GoalInvalidationEngine(GoalInvalidationCheck invalidationCheck) {
+        this.invalidationCheck = invalidationCheck;
+    }
+
     public InvalidationResult invalidate(String changedGoalName,
+                                          Resolution oldResolution,
+                                          Resolution newResolution,
                                           ResolvedGoalGraph graph) {
-        if (!cascadeInProgress.compareAndSet(false, true)) {
-            pendingCascades.add(changedGoalName);
-            return InvalidationResult.QUEUED;
+        Set<String> invalidated = new LinkedHashSet<>();
+        Set<String> visited = new HashSet<>();
+        int totalGoals = graph.goals().size();
+
+        // Determine which outputs changed
+        Set<String> changedOutputs = computeChangedOutputs(oldResolution, newResolution);
+
+        cascadeForward(changedGoalName, graph, invalidated, visited, totalGoals,
+                       changedOutputs, oldResolution.outputValues(), newResolution.outputValues());
+
+        boolean aborted = invalidated.size() > totalGoals * CASCADE_ABORT_THRESHOLD;
+        return new InvalidationResult(invalidated, aborted);
+    }
+
+    private Set<String> computeChangedOutputs(Resolution oldRes, Resolution newRes) {
+        // Provider change → all outputs are considered changed
+        if (!oldRes.selectedGoalName().equals(newRes.selectedGoalName())) {
+            Set<String> all = new HashSet<>(oldRes.outputValues().keySet());
+            all.addAll(newRes.outputValues().keySet());
+            return all;
         }
-        try {
-            Set<String> invalidated = new LinkedHashSet<>();
-            Set<String> visited = new HashSet<>();
-            int totalGoals = graph.goals().size();
-
-            cascadeForward(changedGoalName, graph, invalidated, visited, totalGoals);
-
-            // Process any cascades that were queued during this walk
-            String queued;
-            while ((queued = pendingCascades.poll()) != null) {
-                cascadeForward(queued, graph, invalidated, visited, totalGoals);
+        // Same provider → compare individual output values
+        Set<String> changed = new HashSet<>();
+        Set<String> allKeys = new HashSet<>(oldRes.outputValues().keySet());
+        allKeys.addAll(newRes.outputValues().keySet());
+        for (String key : allKeys) {
+            if (!Objects.equals(oldRes.outputValues().get(key),
+                                newRes.outputValues().get(key))) {
+                changed.add(key);
             }
-
-            // Clear invalidated goals from resolution store
-            for (String goalName : invalidated) {
-                resolutionStore.clear(goalName);
-            }
-
-            return new InvalidationResult(invalidated,
-                    invalidated.size() > totalGoals * CASCADE_ABORT_THRESHOLD);
-        } finally {
-            cascadeInProgress.set(false);
         }
+        return changed;
     }
 
     private void cascadeForward(String goalName, ResolvedGoalGraph graph,
                                  Set<String> invalidated, Set<String> visited,
-                                 int totalGoals) {
+                                 int totalGoals,
+                                 Set<String> changedOutputs,
+                                 Map<String, Object> oldValues,
+                                 Map<String, Object> newValues) {
         if (visited.contains(goalName)) return;
         visited.add(goalName);
 
-        // Abort to full re-plan if cascade is too deep
         if (invalidated.size() > totalGoals * CASCADE_ABORT_THRESHOLD) return;
 
         for (GoalEdge edge : graph.consumersOf(goalName)) {
             boolean shouldInvalidate = false;
 
             for (ConsumedOutput consumed : edge.consumes()) {
+                if (!changedOutputs.contains(consumed.outputName())) continue;
+
                 switch (consumed.impact()) {
                     case DESTRUCTIVE -> shouldInvalidate = true;
                     case CHECK -> {
-                        ResolvedGoal resolved = graph.findGoal(edge.child());
-                        if (resolved != null && !stateEvaluator.isSatisfied(resolved.goal())) {
-                            shouldInvalidate = true;
-                        }
+                        shouldInvalidate = invalidationCheck.isInvalidated(
+                                edge.child(), changedOutputs, oldValues, newValues);
                     }
                     case NONE -> { /* skip */ }
                 }
@@ -298,7 +366,15 @@ public class GoalInvalidationEngine {
 
             if (shouldInvalidate) {
                 invalidated.add(edge.child());
-                cascadeForward(edge.child(), graph, invalidated, visited, totalGoals);
+                // Downstream cascade: the invalidated goal's outputs are all
+                // considered changed (its state is being cleared)
+                ResolvedGoal resolved = graph.findGoal(edge.child());
+                Set<String> childOutputNames = resolved != null
+                        ? resolved.goal().outputs().stream()
+                              .map(GoalOutput::name).collect(Collectors.toSet())
+                        : Set.of();
+                cascadeForward(edge.child(), graph, invalidated, visited, totalGoals,
+                               childOutputNames, Map.of(), Map.of());
             }
         }
     }
@@ -312,9 +388,6 @@ public class GoalInvalidationEngine {
 ```java
 public record InvalidationResult(Set<String> invalidatedGoals,
                                    boolean abortedToFullReplan) {
-    public static final InvalidationResult QUEUED =
-            new InvalidationResult(Set.of(), false);
-
     public boolean hasInvalidations() {
         return !invalidatedGoals.isEmpty();
     }
@@ -345,10 +418,15 @@ public class ResolutionChangeDecorator implements GoalResolutionStore {
     public void store(String goalName, Resolution resolution) {
         Optional<Resolution> old = delegate.resolve(goalName);
         delegate.store(goalName, resolution);
-        if (!SUPPRESS.get() && old.isPresent()
-                && !old.get().selectedGoalName().equals(resolution.selectedGoalName())) {
+        if (!SUPPRESS.get() && old.isPresent() && hasChanged(old.get(), resolution)) {
             event.fire(new ResolutionChanged(goalName, old.get(), resolution));
         }
+    }
+
+    private static boolean hasChanged(Resolution old, Resolution current) {
+        // Fire on provider change OR output value change
+        return !old.selectedGoalName().equals(current.selectedGoalName())
+               || !old.outputValues().equals(current.outputValues());
     }
 
     public static void suppressCascade(Runnable bulkOperation) {
@@ -363,104 +441,115 @@ public class ResolutionChangeDecorator implements GoalResolutionStore {
 
 Uses CDI `@Decorator` with `@Delegate` injection — the standard platform pattern for transparently wrapping an SPI bean. The decorator intercepts `store()` calls, the underlying store implementation is unmodified.
 
+**Trigger granularity:** The decorator fires on both provider changes (different `selectedGoalName`) and output value changes within the same provider (different `outputValues`). This covers the issue's motivating case — changing signal-number within the same Numbrrs provider.
+
+**ThreadLocal suppression:** `suppressCascade()` is used only for synchronous bulk operations (the observer clearing invalidated resolutions during cascade processing). All `store()` calls within the suppressed block execute on the same thread as the `suppressCascade()` call. If async suppression is needed in the future, replace with a CDI request-scoped flag or store-level flag.
+
 **Module:** `goal/runtime` (CDI wiring tier)
 
 ### Invalidation Observer
 
-The observer holds a reference to the last-computed `ResolvedGoalGraph`, updated each time `GoalResolver.plan()` runs. This is the graph the invalidation engine walks.
+The observer holds per-tenant context and serializes cascade processing via a single-threaded executor per tenant.
 
 ```java
 @ApplicationScoped
 public class GoalInvalidationObserver {
-    private final GoalInvalidationEngine engine;
-    private final GoalResolver resolver;
-    private volatile ResolvedGoalGraph lastResolvedGraph;
-    // ... other dependencies for re-plan + compile + updateDesired
+    @Inject private GoalInvalidationEngine engine;
+    @Inject private GoalResolver resolver;
+    @Inject private GoalRegistry registry;
+    @Inject private GoalStateEvaluator stateEvaluator;
+    @Inject private GoalGraphCompiler goalGraphCompiler;
+    @Inject private LifecycleManager lifecycleManager;
+    @Inject private GoalResolutionStore resolutionStore;
+    @Inject private DesiredStateGraphFactory graphFactory;
+
+    private final ConcurrentHashMap<String, TenantCascadeContext> tenants =
+            new ConcurrentHashMap<>();
+
+    public void registerTenant(String tenancyId, String targetGoal,
+                                ResolvedGoalGraph graph) {
+        tenants.put(tenancyId, new TenantCascadeContext(
+                tenancyId, targetGoal, graph,
+                Executors.newSingleThreadExecutor()));
+    }
+
+    public void deregisterTenant(String tenancyId) {
+        TenantCascadeContext ctx = tenants.remove(tenancyId);
+        if (ctx != null) ctx.executor().shutdown();
+    }
 
     public void onResolutionChanged(@Observes ResolutionChanged event) {
-        if (lastResolvedGraph == null) return;
+        // Find the tenant context that owns this goal
+        for (TenantCascadeContext ctx : tenants.values()) {
+            if (ctx.lastGraph().findGoal(event.goalName()) != null) {
+                ctx.executor().submit(() -> processChange(ctx, event));
+                return;
+            }
+        }
+    }
 
-        // 1. Detect invalidation
+    private void processChange(TenantCascadeContext ctx, ResolutionChanged event) {
         InvalidationResult result = engine.invalidate(
-                event.goalName(), lastResolvedGraph);
+                event.goalName(), event.oldResolution(),
+                event.newResolution(), ctx.lastGraph());
 
         if (!result.hasInvalidations()) return;
 
-        // 2. Re-plan
-        ResolvedGoalGraph newGraph = resolver.plan(targetGoal, registry, stateEvaluator);
-        lastResolvedGraph = newGraph;
+        // Suppress cascade events during bulk clear + re-plan
+        ResolutionChangeDecorator.suppressCascade(() -> {
+            if (result.abortedToFullReplan()) {
+                // Full blank-slate re-plan: clear ALL resolutions
+                for (ResolvedGoal goal : ctx.lastGraph().goals()) {
+                    resolutionStore.clear(goal.name());
+                }
+            } else {
+                // Selective: clear only invalidated resolutions
+                for (String goalName : result.invalidatedGoals()) {
+                    resolutionStore.clear(goalName);
+                }
+            }
 
-        // 3. Compile and feed to DS runtime
-        CompilationResult compiled = goalGraphCompiler.compile(newGraph);
-        lifecycleManager.updateDesired(compiled);
+            // Re-plan with updated resolution state
+            ResolvedGoalGraph newGraph = resolver.plan(
+                    ctx.targetGoal(), registry, stateEvaluator);
+            ctx.updateGraph(newGraph);
+
+            // Compile and feed to DS runtime
+            CompilationResult compiled = goalGraphCompiler.compile(newGraph, graphFactory);
+            lifecycleManager.updateDesired(ctx.tenancyId(), compiled);
+        });
+    }
+
+    private static class TenantCascadeContext {
+        private final String tenancyId;
+        private final String targetGoal;
+        private volatile ResolvedGoalGraph lastGraph;
+        private final ExecutorService executor;
+
+        TenantCascadeContext(String tenancyId, String targetGoal,
+                              ResolvedGoalGraph graph, ExecutorService executor) {
+            this.tenancyId = tenancyId;
+            this.targetGoal = targetGoal;
+            this.lastGraph = graph;
+            this.executor = executor;
+        }
+
+        String tenancyId() { return tenancyId; }
+        String targetGoal() { return targetGoal; }
+        ResolvedGoalGraph lastGraph() { return lastGraph; }
+        ExecutorService executor() { return executor; }
+        void updateGraph(ResolvedGoalGraph graph) { this.lastGraph = graph; }
     }
 }
 ```
 
 **Module:** `goal/runtime`
 
+**Concurrency model:** Each tenant gets a single-threaded executor. Resolution change events are submitted to the tenant's executor. The executor serializes processing — concurrent events for the same tenant queue naturally. No AtomicBoolean/ConcurrentLinkedQueue race.
+
+**Abort threshold semantics:** When the cascade invalidates >50% of graph nodes, `abortedToFullReplan` is true. The observer clears ALL resolutions (blank-slate re-plan) rather than just the invalidated ones. Per Fox et al. (2006), replanning from scratch outperforms iterative repair for pervasive cascades.
+
 **Spring equivalent:** `@EventListener` on `ResolutionChanged` in `goal/runtime-spring`.
-
-## DS API Enrichment
-
-### DependencyMetadata
-
-```java
-package io.casehub.desiredstate.api;
-
-public interface DependencyMetadata {
-    List<CausalLink> causalLinks();
-}
-
-public record CausalLink(String outputName, ImpactKind impact) {
-    public CausalLink {
-        Objects.requireNonNull(outputName);
-        Objects.requireNonNull(impact);
-    }
-}
-
-public enum ImpactKind { NONE, DESTRUCTIVE, CHECK }
-```
-
-**Module:** `api/` (DS foundation)
-
-`ImpactKind` is duplicated as a DS-level enum (not imported from `goal/api`) to avoid a foundation→goal dependency. `GoalGraphCompiler` maps between the two via `valueOf()` — they are structurally identical 3-value enums.
-
-### Dependency Enrichment
-
-```java
-public record Dependency(NodeId from, NodeId to, DependencyMetadata metadata) {
-    public Dependency(NodeId from, NodeId to) {
-        this(from, to, null);
-    }
-
-    public Dependency {
-        Objects.requireNonNull(from);
-        Objects.requireNonNull(to);
-    }
-
-    public boolean hasMetadata() {
-        return metadata != null;
-    }
-}
-```
-
-**Module:** `api/`
-
-### GoalGraphCompiler Bridge
-
-`GoalGraphCompiler` maps causal link data through compilation:
-
-```java
-// For each GoalEdge in ResolvedGoalGraph:
-Dependency dep = new Dependency(
-    NodeId.of(edge.parent()),
-    NodeId.of(edge.child()),
-    new GoalDependencyMetadata(edge.consumes())  // maps ConsumedOutput → CausalLink
-);
-```
-
-**Module:** `goal/adapter-ds`
 
 ## YAML Syntax
 
@@ -469,7 +558,7 @@ Dependency dep = new Dependency(
 ```yaml
 #@goal(signal-number)
 #@provides(signal-number)
-#@outputs(provider: STRING, number: STRING, credentials: OBJECT)
+#@outputs(provider, number, credentials)
 ```
 
 ### Consumes on requires
@@ -491,49 +580,128 @@ Consumes with impact = Tier 2/3 depending on impact values.
 
 ### GoalYamlParser changes
 
-`resolveRequires()` parses the `consumes:` named argument as a map of `outputName → ImpactKind`. `resolveOutputs()` parses `#@outputs` as a map of `name → GoalOutputType`.
+`resolveRequires()` parses the `consumes:` named argument as a map of `outputName → ImpactKind`. `resolveOutputs()` parses `#@outputs` as a list of output names.
+
+**Parser extension required:** The `consumes:` argument uses nested map syntax (`{key: value, ...}`) within annotation arguments. The current `AnnotationArg` types (`Positional(String)` and `Named(String, String)`) cannot represent this. A new `AnnotationArg.NamedMap(String name, Map<String, String> map)` variant is needed in `casehub-platform/yaml-core`.
+
+## Annotation Surface
+
+### New annotations
+
+```java
+package io.casehub.desiredstate.goal.annotation;
+
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+public @interface Outputs {
+    String[] value();  // output names
+}
+```
+
+`@Requires` already takes `String[]`. To declare consumes on annotation-based goals, add a companion annotation:
+
+```java
+@Retention(RetentionPolicy.RUNTIME)
+@Target(ElementType.TYPE)
+@Repeatable(Consumes.List.class)
+public @interface Consumes {
+    String requirement();           // matches a @Requires entry
+    String output();                // consumed output name
+    ImpactKind impact() default ImpactKind.DESTRUCTIVE;
+
+    @Retention(RetentionPolicy.RUNTIME)
+    @Target(ElementType.TYPE)
+    @interface List {
+        Consumes[] value();
+    }
+}
+```
+
+### GoalAnnotationScanner changes
+
+`scan()` reads `@Outputs` to populate `GoalDefinition.outputs`. `@Consumes` annotations are grouped by requirement name and mapped to `ConsumedOutput` entries on the corresponding `GoalRequirement`.
+
+```java
+Outputs outputs = goalClass.getAnnotation(Outputs.class);
+if (outputs != null) {
+    builder.outputs(Arrays.stream(outputs.value())
+            .map(GoalOutput::new).toList());
+}
+```
+
+**Module:** `goal/annotations`
+
+## ForEach Goals and Invalidation
+
+`GoalDefinition.forEach` generates multiple goal instances from a template. When a parent of a forEach goal changes, all generated instances share the same `consumes`/impact declarations from the template. The invalidation engine walks edges by goal name — generated instance names (e.g., `signal-registered-1`, `signal-registered-2`) appear as separate goals in the resolved graph with their own edges. The cascade naturally handles them as independent goals. No special-case logic needed.
 
 ## Module Placement
 
 | Type | Module | Tier |
 |------|--------|------|
-| `GoalOutput`, `GoalOutputType` | `goal/api` | 1 |
-| `ConsumedOutput`, `ImpactKind` (goal) | `goal/api` | 1 |
+| `GoalOutput` | `goal/api` | 1 |
+| `ConsumedOutput`, `ImpactKind` | `goal/api` | 1 |
 | `GoalEdge` | `goal/api` | 1 |
 | `InvalidationResult` | `goal/api` | 1 |
+| `GoalInvalidationCheck` | `goal/api` | 1 |
 | `GoalInvalidationEngine` | `goal/core` | 1 |
 | `ResolutionChanged` | `goal/runtime` | 2 |
 | `ResolutionChangeDecorator` | `goal/runtime` | 2 |
 | `GoalInvalidationObserver` | `goal/runtime` | 2 |
-| `DependencyMetadata`, `CausalLink`, `ImpactKind` (DS) | `api/` | 1 |
-| `GoalDependencyMetadata` | `goal/adapter-ds` | 2 |
+| `@Outputs`, `@Consumes` | `goal/annotations` | 1 |
 | Spring equivalents | `goal/runtime-spring` | 2 |
 
 ## Trigger Granularity
 
-The invalidation cascade is triggered by **resolution changes** — when a different provider is selected for a capability requirement. This aligns with the existing `GoalResolutionStore` mutation path.
+The invalidation cascade is triggered by **resolution changes** — including both provider changes (different `selectedGoalName`) and output value changes within the same provider (different `outputValues`).
 
-When a resolution changes, all consumed outputs from the affected provider are considered potentially changed. Per-output `ImpactKind` determines the response:
-- DESTRUCTIVE → invalidate immediately
-- CHECK → evaluate satisfaction, invalidate if unsatisfied
+When a provider changes, all consumed outputs from the affected provider are considered changed. When output values change within the same provider, only the specific changed outputs trigger cascade.
+
+Per-output `ImpactKind` determines the response:
+- DESTRUCTIVE → invalidate immediately if the consumed output changed
+- CHECK → call `GoalInvalidationCheck` to decide if the specific change matters
 - NONE → skip
-
-Value comparison (detecting which specific output values changed within the same provider) is a future optimization, not needed for initial delivery.
 
 ## Cascade Bounds
 
-- **Re-entrant protection:** `AtomicBoolean` flag prevents re-entrant cascade. Cascades triggered during an active walk are queued and processed after the current walk completes.
-- **Depth threshold:** If the cascade invalidates more than 50% of graph nodes (configurable), abort and trigger full re-planning via GoalResolver. Per Fox et al. (2006), replanning from scratch outperforms iterative repair for pervasive cascades.
+- **Serialization:** Per-tenant single-threaded executor in the observer. Concurrent resolution changes for the same tenant queue and process sequentially. No re-entrant race.
+- **Depth threshold:** If the cascade invalidates more than 50% of graph nodes (configurable), abort and trigger full re-planning via GoalResolver. The observer clears ALL resolutions (blank-slate re-plan) rather than just the invalidated ones. Per Fox et al. (2006), replanning from scratch outperforms iterative repair for pervasive cascades.
 - **Cycle guard:** The dependency graph is a DAG. A visited-set during cascade walk guards against implementation bugs.
+
+## Testing Strategy
+
+### Key test scenarios
+
+| Scenario | What it validates |
+|----------|-------------------|
+| Simple chain invalidation | A→B→C, A changes, B and C invalidated |
+| Diamond dependency | A→B, A→C, B→D, C→D — D invalidated once, not twice |
+| Mixed impact kinds | DESTRUCTIVE edge cascades, NONE edge skips, CHECK edge calls SPI |
+| CHECK passes | CHECK-tier SPI returns false → cascade stops at that edge |
+| CHECK fails | CHECK-tier SPI returns true → cascade continues |
+| Output-level precision | Only consumed outputs that changed trigger cascade |
+| Provider change | Different selectedGoalName → all outputs considered changed |
+| Output value change | Same provider, different output values → specific outputs changed |
+| Abort threshold | >50% invalidated → abortedToFullReplan=true, observer clears all |
+| Observer serialization | Concurrent ResolutionChanged events serialize on executor |
+| Suppression during re-plan | Re-plan stores new resolutions without triggering re-entrant cascade |
+| ForEach generated instances | Template parent changes → all generated instances evaluated |
+| Empty consumes (Tier 1) | No cascade for ordering-only edges |
+| No prior resolution | First resolution store → no event (no old resolution) |
 
 ## Migration
 
 Backward compatible throughout:
 - `GoalRequirement.named("x")` → empty consumes list (Tier 1 behavior, no cascade)
 - `GoalDefinition` with no `outputs` → empty list (no causal link data to track)
-- `Dependency(from, to)` → null metadata (non-goal surfaces unaffected)
+- `Resolution.of("x")` → empty outputValues (existing callers unchanged)
 - `ResolvedGoalGraph` consumers using `dependencies` → `dependenciesOf()` derived view
+- `Dependency(from, to)` → unchanged (no metadata added to DS layer)
 - Existing GoalResolver behavior unchanged — enrichment is additive
+
+## Rollback
+
+Declarative rollback actions (YAML `rollback:` block) are deferred to #282. The invalidation engine clears resolutions and triggers re-planning. The DS runtime's `TransitionPlanner` produces deprovision steps for old nodes. `NodeProvisioner.deprovision()` handles cleanup — this is the existing rollback mechanism. #282 adds declarative YAML syntax for specifying rollback actions without writing a Java provisioner.
 
 ## References
 
@@ -544,11 +712,14 @@ Backward compatible throughout:
 - `GoalResolver` — goal/resolver/src/main/java/io/casehub/desiredstate/goal/resolver/GoalResolver.java
 - `ResolvedGoalGraph` — goal/api/src/main/java/io/casehub/desiredstate/goal/ResolvedGoalGraph.java
 - `Dependency` — api/src/main/java/io/casehub/desiredstate/api/Dependency.java
+- `GoalAnnotationScanner` — goal/annotations/src/main/java/io/casehub/desiredstate/goal/annotation/GoalAnnotationScanner.java
+- `AnnotationArg` — casehub-platform/yaml-core/src/main/java/io/casehub/yaml/core/annotation/AnnotationArg.java
 - GoalResolutionStore SPI design — docs/specs/issue-278-goal-resolution-store-spi/2026-12-05-goal-resolution-store-design.md
 - [SHOPFIXER (Goldman et al., 2024)](https://www.cs.umd.edu/~nau/papers/goldman2024comparative.pdf) — HTN plan repair via causal link graphs
 - [Fox et al., 2006](https://cdn.aaai.org/ICAPS/2006/ICAPS06-022.pdf) — Plan stability: replanning vs plan repair
 - [Threshold theory of plan commitment (arXiv, 2026)](https://arxiv.org/html/2611.19663) — repair shallow damage, replan deep damage
 - [Terraform dependency management](https://build5nines.com/terraform-dependency-management-when-ordering-matters-more-than-you-think/) — ForceNew per-attribute cascade model
 - casehubio/casehub-desiredstate#281 — issue
+- casehubio/casehub-desiredstate#282 — declarative rollback (deferred from this spec)
 - casehubio/casehub-connectors#409 — setup wizard (downstream consumer)
 - casehubio/casehub-connectors#410 — goal chain status cascade (downstream)
