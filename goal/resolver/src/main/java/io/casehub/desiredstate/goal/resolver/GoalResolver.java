@@ -16,6 +16,7 @@
 package io.casehub.desiredstate.goal.resolver;
 
 import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.GoalEdge;
 import io.casehub.desiredstate.goal.GoalPlanner;
 import io.casehub.desiredstate.goal.GoalPlanningException;
 import io.casehub.desiredstate.goal.GoalRegistry;
@@ -93,10 +94,10 @@ public class GoalResolver implements GoalPlanner {
         }
 
         if (initialConditions.getOrDefault(targetGoal, false)) {
-            List<ResolvedGoal>       resolved     = new ArrayList<>();
-            Map<String, Set<String>> dependencies = new HashMap<>();
-            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-            return new ResolvedGoalGraph(resolved, dependencies);
+            List<ResolvedGoal> resolved = new ArrayList<>();
+            List<GoalEdge>     edges    = new ArrayList<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, edges);
+            return new ResolvedGoalGraph(resolved, edges);
         }
 
         boolean hasCostMetadata = allGoals.stream().anyMatch(g -> g.metadata().containsKey("cost")
@@ -104,10 +105,10 @@ public class GoalResolver implements GoalPlanner {
                                                                   || g.metadata().containsKey("precondition"));
 
         if (!hasCostMetadata) {
-            List<ResolvedGoal>       resolved     = new ArrayList<>();
-            Map<String, Set<String>> dependencies = new HashMap<>();
-            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-            return new ResolvedGoalGraph(resolved, dependencies);
+            List<ResolvedGoal> resolved = new ArrayList<>();
+            List<GoalEdge>     edges    = new ArrayList<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, edges);
+            return new ResolvedGoalGraph(resolved, edges);
         }
 
         GoapWorldState   initial        = GoapWorldState.closedWorld(initialConditions);
@@ -119,14 +120,14 @@ public class GoalResolver implements GoalPlanner {
                 goapPlanner.plan(initial, goalConditions, actions, PlannerConfig.defaults());
 
         if (plan.isEmpty()) {
-            List<ResolvedGoal>       resolved     = new ArrayList<>();
-            Map<String, Set<String>> dependencies = new HashMap<>();
-            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, dependencies);
-            return new ResolvedGoalGraph(resolved, dependencies);
+            List<ResolvedGoal> resolved = new ArrayList<>();
+            List<GoalEdge>     edges    = new ArrayList<>();
+            buildGraphFromWalk(targetGoal, registry, state, new LinkedHashSet<>(), resolved, edges);
+            return new ResolvedGoalGraph(resolved, edges);
         }
 
-        List<ResolvedGoal>       resolved     = new ArrayList<>();
-        Map<String, Set<String>> dependencies = new HashMap<>();
+        List<ResolvedGoal> resolved = new ArrayList<>();
+        List<GoalEdge>     edges    = new ArrayList<>();
 
         Set<String> plannedNames = new HashSet<>();
         for (GoapAction action : plan) {
@@ -144,7 +145,8 @@ public class GoalResolver implements GoalPlanner {
             if (goal != null) {
                 resolved.add(new ResolvedGoal(goal, false));
                 if (previousGoal != null) {
-                    dependencies.computeIfAbsent(action.name(), k -> new HashSet<>()).add(previousGoal);
+                    GoalRequirement matchingReq = findMatchingRequirement(goal, previousGoal, registry);
+                    edges.add(new GoalEdge(previousGoal, action.name(), matchingReq));
                 }
                 previousGoal = action.name();
             }
@@ -155,12 +157,12 @@ public class GoalResolver implements GoalPlanner {
             resolved.add(new ResolvedGoal(target, state.isSatisfied(target)));
         }
 
-        return new ResolvedGoalGraph(resolved, dependencies);
+        return new ResolvedGoalGraph(resolved, edges);
     }
 
     private void buildGraphFromWalk(String goalName, GoalRegistry registry, GoalStateEvaluator state,
                                     Set<String> visited, List<ResolvedGoal> resolved,
-                                    Map<String, Set<String>> dependencies) {
+                                    List<GoalEdge> edges) {
         if (resolved.stream().anyMatch(g -> g.name().equals(goalName))) {
             return;
         }
@@ -172,27 +174,39 @@ public class GoalResolver implements GoalPlanner {
         }
         visited.add(goalName);
 
-        Set<String> deps = new HashSet<>();
         for (GoalRequirement req : goal.requires()) {
             switch (req) {
                 case GoalRequirement.Named named -> {
-                    deps.add(named.goalName());
-                    buildGraphFromWalk(named.goalName(), registry, state, visited, resolved, dependencies);
+                    edges.add(new GoalEdge(named.goalName(), goalName, named));
+                    buildGraphFromWalk(named.goalName(), registry, state, visited, resolved, edges);
                 }
                 case GoalRequirement.Capability cap -> {
                     GoalDefinition provider = resolveCapability(cap, registry, state);
                     if (provider != null) {
-                        deps.add(provider.name());
-                        buildGraphFromWalk(provider.name(), registry, state, visited, resolved, dependencies);
+                        edges.add(new GoalEdge(provider.name(), goalName, cap));
+                        buildGraphFromWalk(provider.name(), registry, state, visited, resolved, edges);
                     }
                 }
             }
         }
-        if (!deps.isEmpty()) {
-            dependencies.put(goalName, Set.copyOf(deps));
-        }
         resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
         visited.remove(goalName);
+    }
+
+    private GoalRequirement findMatchingRequirement(GoalDefinition goal, String previousGoal,
+                                                     GoalRegistry registry) {
+        for (GoalRequirement req : goal.requires()) {
+            switch (req) {
+                case GoalRequirement.Named named -> {
+                    if (named.goalName().equals(previousGoal)) return named;
+                }
+                case GoalRequirement.Capability cap -> {
+                    GoalDefinition provider = resolveCapability(cap, registry, g -> false);
+                    if (provider != null && provider.name().equals(previousGoal)) return cap;
+                }
+            }
+        }
+        return GoalRequirement.named(previousGoal);
     }
 
     private GoalDefinition resolveCapability(GoalRequirement.Capability cap,
