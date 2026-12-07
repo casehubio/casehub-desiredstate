@@ -7,6 +7,8 @@ import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Map;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 @QuarkusTest
@@ -88,5 +90,26 @@ class JpaGoalResolutionStoreTest {
 
         assertThat(snapshot).hasSize(1);
         assertThat(store.all()).hasSize(2);
+    }
+
+    @Test
+    void storeAndResolveWithOutputValues() {
+        var outputValues = Map.<String, Object>of("provider", "numbrrs", "number", "+1234567890");
+        store.store("signal-number", Resolution.of("numbrrs-sms", outputValues));
+
+        var resolved = store.resolve("signal-number");
+        assertThat(resolved).isPresent();
+        assertThat(resolved.get().selectedGoalName()).isEqualTo("numbrrs-sms");
+        assertThat(resolved.get().outputValues()).containsEntry("provider", "numbrrs");
+        assertThat(resolved.get().outputValues()).containsEntry("number", "+1234567890");
+    }
+
+    @Test
+    void emptyOutputValuesDeserializesToEmptyMap() {
+        store.store("goal-a", Resolution.of("goal-a"));
+
+        var resolved = store.resolve("goal-a");
+        assertThat(resolved).isPresent();
+        assertThat(resolved.get().outputValues()).isEmpty();
     }
 }

@@ -22,4 +22,7 @@ public class GoalResolutionEntity {
 
     @Column(name = "confirmed_by")
     String confirmedBy;
+
+    @Column(name = "output_values", columnDefinition = "TEXT")
+    String outputValues;
 }

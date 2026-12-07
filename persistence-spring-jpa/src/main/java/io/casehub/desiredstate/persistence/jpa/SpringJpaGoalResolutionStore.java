@@ -1,5 +1,8 @@
 package io.casehub.desiredstate.persistence.jpa;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.desiredstate.goal.GoalResolutionStore;
 import io.casehub.desiredstate.goal.Resolution;
 import jakarta.persistence.EntityManager;
@@ -11,6 +14,9 @@ import java.util.Optional;
 import java.util.stream.Collectors;
 
 public class SpringJpaGoalResolutionStore implements GoalResolutionStore {
+
+    private static final ObjectMapper MAPPER = new ObjectMapper();
+    private static final TypeReference<Map<String, Object>> MAP_TYPE = new TypeReference<>() {};
 
     private final EntityManager em;
 
@@ -28,11 +34,13 @@ public class SpringJpaGoalResolutionStore implements GoalResolutionStore {
             entity.selectedGoalName = resolution.selectedGoalName();
             entity.resolvedAt = resolution.resolvedAt();
             entity.confirmedBy = resolution.confirmedBy();
+            entity.outputValues = serializeOutputValues(resolution.outputValues());
             em.persist(entity);
         } else {
             entity.selectedGoalName = resolution.selectedGoalName();
             entity.resolvedAt = resolution.resolvedAt();
             entity.confirmedBy = resolution.confirmedBy();
+            entity.outputValues = serializeOutputValues(resolution.outputValues());
         }
         em.flush();
     }
@@ -63,6 +71,25 @@ public class SpringJpaGoalResolutionStore implements GoalResolutionStore {
     }
 
     private static Resolution toResolution(GoalResolutionEntity entity) {
-        return new Resolution(entity.selectedGoalName, Map.of(), entity.resolvedAt, entity.confirmedBy);
+        return new Resolution(entity.selectedGoalName, deserializeOutputValues(entity.outputValues),
+                              entity.resolvedAt, entity.confirmedBy);
+    }
+
+    private static String serializeOutputValues(Map<String, Object> outputValues) {
+        if (outputValues == null || outputValues.isEmpty()) return null;
+        try {
+            return MAPPER.writeValueAsString(outputValues);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to serialize output values", e);
+        }
+    }
+
+    private static Map<String, Object> deserializeOutputValues(String json) {
+        if (json == null || json.isBlank()) return Map.of();
+        try {
+            return MAPPER.readValue(json, MAP_TYPE);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("Failed to deserialize output values", e);
+        }
     }
 }
