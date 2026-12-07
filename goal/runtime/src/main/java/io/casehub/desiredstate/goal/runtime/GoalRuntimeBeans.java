@@ -1,6 +1,9 @@
 package io.casehub.desiredstate.goal.runtime;
 
 import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.GoalInvalidationCheck;
+import io.casehub.desiredstate.goal.GoalInvalidationCheckRegistry;
+import io.casehub.desiredstate.goal.GoalInvalidationEngine;
 import io.casehub.desiredstate.goal.GoalPlanner;
 import io.casehub.desiredstate.goal.GoalRegistry;
 import io.casehub.desiredstate.goal.GoalResolutionStore;
@@ -23,6 +26,7 @@ import jakarta.enterprise.inject.Instance;
 import jakarta.enterprise.inject.Produces;
 import jakarta.inject.Inject;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -61,6 +65,21 @@ public class GoalRuntimeBeans {
         return new InMemoryGoalResolutionStore();
     }
 
+    @Produces
+    @DefaultBean
+    @ApplicationScoped
+    public GoalInvalidationCheckRegistry goalInvalidationCheckRegistry(Instance<GoalInvalidationCheck> checks) {
+        List<GoalInvalidationCheck> all = new ArrayList<>();
+        checks.forEach(all::add);
+        return new GoalInvalidationCheckRegistry(all);
+    }
+
+    @Produces
+    @DefaultBean
+    @ApplicationScoped
+    public GoalInvalidationEngine goalInvalidationEngine(GoalInvalidationCheckRegistry registry) {
+        return new GoalInvalidationEngine(registry);
+    }
 
     void onStartup(@Observes io.quarkus.runtime.StartupEvent event,
                    GoalRegistry registry,
