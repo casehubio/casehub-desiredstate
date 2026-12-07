@@ -8,11 +8,14 @@ public enum NodeLifecycleState {
     DEPROVISIONING,
     SUSPENDING,
     SUSPENDED,
-    RESUMING;
+    RESUMING,
+    ROLLING_BACK,
+    ROLLBACK_FAILED;
 
     public boolean isTransient() {
         return this == PROVISIONING || this == DEPROVISIONING
-               || this == SUSPENDING || this == RESUMING;
+               || this == SUSPENDING || this == RESUMING
+               || this == ROLLING_BACK;
     }
 
     public static NodeLifecycleState fromNodeStatus(NodeStatus status) {

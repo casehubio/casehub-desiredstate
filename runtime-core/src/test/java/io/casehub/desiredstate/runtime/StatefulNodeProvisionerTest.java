@@ -33,6 +33,8 @@ import static io.casehub.desiredstate.api.NodeLifecycleState.DRIFTED;
 import static io.casehub.desiredstate.api.NodeLifecycleState.PRESENT;
 import static io.casehub.desiredstate.api.NodeLifecycleState.PROVISIONING;
 import static io.casehub.desiredstate.api.NodeLifecycleState.RESUMING;
+import static io.casehub.desiredstate.api.NodeLifecycleState.ROLLBACK_FAILED;
+import static io.casehub.desiredstate.api.NodeLifecycleState.ROLLING_BACK;
 import static io.casehub.desiredstate.api.NodeLifecycleState.SUSPENDED;
 import static io.casehub.desiredstate.api.NodeLifecycleState.SUSPENDING;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -385,6 +387,79 @@ class StatefulNodeProvisionerTest {
         var result = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
 
         assertInstanceOf(DeprovisionResult.Success.class, result);
+    }
+
+    // --- Rollback lifecycle tests ---
+
+    private NodeLifecycleDefinition rollbackLifecycle() {
+        return new NodeLifecycleDefinition(TEST_TYPE,
+            Set.of(
+                new Transition(ABSENT, PROVISIONING),
+                new Transition(PROVISIONING, PRESENT),
+                new Transition(PROVISIONING, DRIFTED),
+                new Transition(PRESENT, ROLLING_BACK),
+                new Transition(ROLLING_BACK, ABSENT),
+                new Transition(ROLLING_BACK, ROLLBACK_FAILED),
+                new Transition(ROLLBACK_FAILED, ROLLING_BACK)
+            ), Map.of(), Map.of());
+    }
+
+    @Test
+    void rollback_successPath_transitionsThroughRollingBackToAbsent() {
+        when(delegate.provision(any(), any())).thenReturn(new ProvisionResult.Success());
+        when(delegate.deprovision(any(), any())).thenReturn(new DeprovisionResult.Success());
+
+        var provisioner = new StatefulNodeProvisioner(delegate, rollbackLifecycle(), actionHandler);
+        var node = new DesiredNode(NodeId.of("n1"), TEST_SPEC, HumanGating.NONE);
+
+        provisioner.provision(node, new ProvisionContext("t1", graph));
+        var result = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
+
+        assertInstanceOf(DeprovisionResult.Success.class, result);
+    }
+
+    @Test
+    void rollback_failurePath_transitionsToRollbackFailed() {
+        when(delegate.provision(any(), any())).thenReturn(new ProvisionResult.Success());
+        when(delegate.deprovision(any(), any())).thenReturn(new DeprovisionResult.Failed("step error"));
+
+        var provisioner = new StatefulNodeProvisioner(delegate, rollbackLifecycle(), actionHandler);
+        var node = new DesiredNode(NodeId.of("n1"), TEST_SPEC, HumanGating.NONE);
+
+        provisioner.provision(node, new ProvisionContext("t1", graph));
+        var result = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
+
+        assertInstanceOf(DeprovisionResult.Failed.class, result);
+
+        // Retry should be allowed from ROLLBACK_FAILED
+        when(delegate.deprovision(any(), any())).thenReturn(new DeprovisionResult.Success());
+        var retryResult = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
+        assertInstanceOf(DeprovisionResult.Success.class, retryResult);
+    }
+
+    @Test
+    void rollback_retryAfterFailure_recoversToAbsent() {
+        when(delegate.provision(any(), any())).thenReturn(new ProvisionResult.Success());
+        when(delegate.deprovision(any(), any()))
+            .thenReturn(new DeprovisionResult.Failed("transient error"))
+            .thenReturn(new DeprovisionResult.Success());
+
+        var provisioner = new StatefulNodeProvisioner(delegate, rollbackLifecycle(), actionHandler);
+        var node = new DesiredNode(NodeId.of("n1"), TEST_SPEC, HumanGating.NONE);
+
+        provisioner.provision(node, new ProvisionContext("t1", graph));
+
+        var firstResult = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
+        assertInstanceOf(DeprovisionResult.Failed.class, firstResult);
+
+        var secondResult = provisioner.deprovision(node, new DeprovisionContext("t1", graph));
+        assertInstanceOf(DeprovisionResult.Success.class, secondResult);
+    }
+
+    @Test
+    void rollbackLifecycle_supportsRollbackReturnsTrue() {
+        assertThat(rollbackLifecycle().supportsRollback()).isTrue();
+        assertThat(standardLifecycle().supportsRollback()).isFalse();
     }
 
 }

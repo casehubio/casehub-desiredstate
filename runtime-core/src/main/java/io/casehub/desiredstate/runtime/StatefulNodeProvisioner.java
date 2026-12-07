@@ -96,17 +96,20 @@ public class StatefulNodeProvisioner implements NodeProvisioner {
     @Override
     public DeprovisionResult deprovision(DesiredNode node, DeprovisionContext context) {
         var machine = getOrCreateMachine(node.id(), context.tenancyId(), PRESENT);
+        var target = lifecycle.supportsRollback() ? ROLLING_BACK : DEPROVISIONING;
 
-        if (!tryTransition(machine, machine.currentState(), DEPROVISIONING, node.id(), context.tenancyId())) {
+        if (!tryTransition(machine, machine.currentState(), target, node.id(), context.tenancyId())) {
             return new DeprovisionResult.Failed(
-                "lifecycle transition rejected: " + machine.currentState() + " → DEPROVISIONING");
+                "lifecycle transition rejected: " + machine.currentState() + " → " + target);
         }
 
         DeprovisionResult result = delegate.deprovision(node, context);
 
         if (result instanceof DeprovisionResult.Success) {
-            tryTransition(machine, DEPROVISIONING, ABSENT, node.id(), context.tenancyId());
+            tryTransition(machine, target, ABSENT, node.id(), context.tenancyId());
             machines.remove(new MachineKey(context.tenancyId(), node.id()));
+        } else if (result instanceof DeprovisionResult.Failed && lifecycle.supportsRollback()) {
+            tryTransitionQuietly(machine, ROLLING_BACK, ROLLBACK_FAILED, node.id(), context.tenancyId());
         }
 
         return result;

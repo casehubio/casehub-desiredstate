@@ -33,14 +33,21 @@ public record NodeLifecycleDefinition(
             || t.from() == NodeLifecycleState.RESUMING || t.to() == NodeLifecycleState.RESUMING);
     }
 
+    public boolean supportsRollback() {
+        return transitions.stream().anyMatch(t ->
+            t.from() == NodeLifecycleState.ROLLING_BACK || t.to() == NodeLifecycleState.ROLLING_BACK);
+    }
+
     public List<String> validate() {
         List<String> errors = new ArrayList<>();
         Set<NodeLifecycleState> transientStates = EnumSet.of(
             NodeLifecycleState.PROVISIONING, NodeLifecycleState.DEPROVISIONING,
-            NodeLifecycleState.SUSPENDING, NodeLifecycleState.RESUMING);
+            NodeLifecycleState.SUSPENDING, NodeLifecycleState.RESUMING,
+            NodeLifecycleState.ROLLING_BACK);
         Set<NodeLifecycleState> persistentStates = EnumSet.of(
             NodeLifecycleState.ABSENT, NodeLifecycleState.PRESENT,
-            NodeLifecycleState.DRIFTED, NodeLifecycleState.SUSPENDED);
+            NodeLifecycleState.DRIFTED, NodeLifecycleState.SUSPENDED,
+            NodeLifecycleState.ROLLBACK_FAILED);
 
         for (NodeLifecycleState transientState : transientStates) {
             boolean referenced = transitions.stream()
