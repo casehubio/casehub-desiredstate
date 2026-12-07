@@ -1,0 +1,146 @@
+package io.casehub.desiredstate.goal.runtime;
+
+import io.casehub.desiredstate.api.DeprovisionContext;
+import io.casehub.desiredstate.api.DeprovisionResult;
+import io.casehub.desiredstate.api.DesiredNode;
+import io.casehub.desiredstate.api.HumanGating;
+import io.casehub.desiredstate.api.NodeId;
+import io.casehub.desiredstate.api.DesiredStateGraph;
+import io.casehub.desiredstate.api.ProvisionContext;
+import io.casehub.desiredstate.api.ProvisionResult;
+import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.adapter.GoalNodeSpec;
+import io.casehub.desiredstate.runtime.DefaultDesiredStateGraphFactory;
+import io.casehub.yaml.plugin.api.Result;
+import io.casehub.yaml.step.catalog.ResolvedStep;
+import io.casehub.yaml.step.eval.StepRunner;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class GoalNodeProvisionerTest {
+
+    private static final DesiredStateGraph EMPTY_GRAPH = new DefaultDesiredStateGraphFactory().empty();
+
+    private GoalNodeProvisioner provisioner;
+    private List<ResolvedStep> executedSteps;
+
+    @BeforeEach
+    void setUp() {
+        executedSteps = new ArrayList<>();
+        StepRunner runner = (step, resolver) -> {
+            executedSteps.add(step);
+            return Result.of(Map.of());
+        };
+        provisioner = new GoalNodeProvisioner(runner);
+    }
+
+    @Test
+    void provision_executesAchieveSteps() {
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "shell", "run", Map.of("command", "echo hi"), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .achieve(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def);
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        ProvisionResult result = provisioner.provision(node,
+                new ProvisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(ProvisionResult.Success.class);
+        assertThat(executedSteps).isNotEmpty();
+    }
+
+    @Test
+    void provision_returnsAlreadyConvergedWhenNoAchieveSteps() {
+        GoalDefinition def = GoalDefinition.builder("goal-a").build();
+        GoalNodeSpec spec = new GoalNodeSpec(def);
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        ProvisionResult result = provisioner.provision(node,
+                new ProvisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(ProvisionResult.AlreadyConverged.class);
+    }
+
+    @Test
+    void provision_returnsFailedWhenStepFails() {
+        StepRunner failRunner = (step, resolver) -> Result.failed("step error");
+        GoalNodeProvisioner failProvisioner = new GoalNodeProvisioner(failRunner);
+
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "shell", "run", Map.of("command", "fail"), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .achieve(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def);
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        ProvisionResult result = failProvisioner.provision(node,
+                new ProvisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(ProvisionResult.Failed.class);
+    }
+
+    @Test
+    void deprovision_executesRollbackSteps() {
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "json-rpc", "unregister", Map.of("method", "unregister"), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("number", "+1234"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = provisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+        assertThat(executedSteps).isNotEmpty();
+    }
+
+    @Test
+    void deprovision_succeedsWhenRollbackEmpty() {
+        GoalDefinition def = GoalDefinition.builder("goal-a").build();
+        GoalNodeSpec spec = new GoalNodeSpec(def);
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = provisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+        assertThat(executedSteps).isEmpty();
+    }
+
+    @Test
+    void deprovision_succeedsEvenWhenRollbackFails() {
+        StepRunner failingRunner = (step, resolver) -> {
+            throw new RuntimeException("network error");
+        };
+        GoalNodeProvisioner failProvisioner = new GoalNodeProvisioner(failingRunner);
+
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "json-rpc", "unregister", Map.of(), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("number", "+1234"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = failProvisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+    }
+
+    @Test
+    void handledTypes_returnsGoalNodeType() {
+        assertThat(provisioner.handledTypes()).containsExactly(GoalNodeSpec.GOAL_NODE_TYPE);
+    }
+}
