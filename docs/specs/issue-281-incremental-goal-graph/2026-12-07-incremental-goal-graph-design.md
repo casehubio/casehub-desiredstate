@@ -188,6 +188,58 @@ public record Resolution(
 
 Existing callers use `Resolution.of(name)` or `Resolution.of(name, confirmedBy)` — no breaking change. Output values default to empty. When a consumer stores a resolution with output values, the decorator can detect output-level changes.
 
+### Output Value Population
+
+Output values are populated by the **domain consumer** after goal achievement — not by the framework. The framework provides the infrastructure (Resolution record, change detection, cascade engine); the consumer stores the data.
+
+**Data flow:**
+1. User selects a provider → consumer stores `Resolution.of("numbrrs-sms", "user-1")` (empty output values)
+2. Goal's `achieve` steps execute → provider produces output values
+3. Consumer updates the resolution with output values → `resolutionStore.store("signal-number", Resolution.of("numbrrs-sms", Map.of("provider", "numbrrs", "number", "+1234567890")))`
+4. Decorator detects output value change → fires `ResolutionChanged` → cascade runs
+
+**When values are stored:** After goal achievement, when the consumer has the actual output values. This matches the existing pattern — `GoalResolutionStore.store()` has zero production call sites in the desiredstate repo. All storage is consumer-initiated (connectors).
+
+**Validation:** Stored output value keys should match `GoalDefinition.outputs` names. The spec does not enforce this at the store level (the store is a dumb key-value map). Validation can be added as a decorator if needed.
+
+**Bootstrap:** On first resolution (no old resolution in store), the decorator does not fire `ResolutionChanged` — there is no old state to compare. The first cascade triggers only on a subsequent resolution change.
+
+### JPA Persistence Changes
+
+The `Resolution` record change requires updates to the JPA persistence layer.
+
+**GoalResolutionEntity** gains an `output_values` JSON column:
+
+```java
+@Entity
+@Table(name = "ds_goal_resolution")
+public class GoalResolutionEntity {
+    // ... existing fields ...
+
+    @Column(name = "output_values", columnDefinition = "TEXT")
+    @Convert(converter = JsonMapConverter.class)
+    String outputValues;  // JSON-serialized Map<String, Object>
+}
+```
+
+**JPA store changes** (`JpaGoalResolutionStore` and `SpringJpaGoalResolutionStore`):
+
+```java
+// store() — persist output values
+entity.outputValues = serializeOutputValues(resolution.outputValues());
+
+// toResolution() — reconstruct with output values
+private static Resolution toResolution(GoalResolutionEntity entity) {
+    return new Resolution(
+            entity.selectedGoalName,
+            deserializeOutputValues(entity.outputValues),
+            entity.resolvedAt,
+            entity.confirmedBy);
+}
+```
+
+**Schema migration:** Add `output_values TEXT` column to `ds_goal_resolution` table, nullable, defaulting to null (empty map on deserialization). No data migration needed — existing rows have no output values.
+
 ### GoalEdge — Rich edge type on ResolvedGoalGraph
 
 Replaces the lossy `Map<String, Set<String>> dependencies`.
@@ -266,18 +318,64 @@ Change-aware invalidation check for CHECK-tier edges. The invalidation engine ca
 ```java
 package io.casehub.desiredstate.goal;
 
-@FunctionalInterface
 public interface GoalInvalidationCheck {
     boolean isInvalidated(String goalName,
                           Set<String> changedOutputs,
                           Map<String, Object> oldValues,
                           Map<String, Object> newValues);
+
+    Set<String> handledGoals();
 }
 ```
 
 **Module:** `goal/api`
 
-Implementations are CDI/Spring beans discovered by goal name convention (e.g., `@Named("signal-registered")`) or via a registry pattern. The default implementation returns `true` (conservative — treat CHECK as DESTRUCTIVE when no specific check is registered).
+`handledGoals()` declares which goals this check handles (by goal name). Follows the `NodeProvisioner.handledTypes()` pattern.
+
+### GoalInvalidationCheckRegistry — Per-goal dispatch
+
+Composites per-goal check implementations into a single dispatch point. Follows the `DefaultNodeProvisionerRouter` pattern — builds a routing table from all registered checks at construction.
+
+```java
+package io.casehub.desiredstate.goal;
+
+public class GoalInvalidationCheckRegistry {
+    private final Map<String, GoalInvalidationCheck> perGoal;
+
+    public GoalInvalidationCheckRegistry(Collection<GoalInvalidationCheck> checks) {
+        Map<String, GoalInvalidationCheck> table = new HashMap<>();
+        for (GoalInvalidationCheck check : checks) {
+            for (String goal : check.handledGoals()) {
+                table.put(goal, check);
+            }
+        }
+        this.perGoal = Map.copyOf(table);
+    }
+
+    public boolean isInvalidated(String goalName, Set<String> changedOutputs,
+                                  Map<String, Object> oldValues,
+                                  Map<String, Object> newValues) {
+        GoalInvalidationCheck check = perGoal.get(goalName);
+        if (check == null) return true;  // conservative: no check registered → invalidate
+        return check.isInvalidated(goalName, changedOutputs, oldValues, newValues);
+    }
+}
+```
+
+**Module:** `goal/core`
+
+CDI wiring in `goal/runtime`:
+
+```java
+@Produces @ApplicationScoped
+GoalInvalidationCheckRegistry invalidationCheckRegistry(Instance<GoalInvalidationCheck> checks) {
+    List<GoalInvalidationCheck> all = new ArrayList<>();
+    checks.forEach(all::add);
+    return new GoalInvalidationCheckRegistry(all);
+}
+```
+
+Spring wiring in `goal/runtime-spring`: `@Bean @ConditionalOnMissingBean` with `List<GoalInvalidationCheck>` injection, defaulting to empty list if no checks are registered.
 
 This SPI replaces the issue's raw-string `GoalInvalidationCheck(goalName, changedField, oldValue, newValue)` with an outputs-aware design that integrates with the consumes model. The engine provides the set of changed output names and their old/new values — the check decides whether the specific change matters.
 
@@ -291,11 +389,11 @@ Walks the enriched graph forward from a changed goal, determines which downstrea
 package io.casehub.desiredstate.goal;
 
 public class GoalInvalidationEngine {
-    private final GoalInvalidationCheck invalidationCheck;
+    private final GoalInvalidationCheckRegistry checkRegistry;
     private static final double CASCADE_ABORT_THRESHOLD = 0.5;
 
-    public GoalInvalidationEngine(GoalInvalidationCheck invalidationCheck) {
-        this.invalidationCheck = invalidationCheck;
+    public GoalInvalidationEngine(GoalInvalidationCheckRegistry checkRegistry) {
+        this.checkRegistry = checkRegistry;
     }
 
     public InvalidationResult invalidate(String changedGoalName,
@@ -356,7 +454,7 @@ public class GoalInvalidationEngine {
                 switch (consumed.impact()) {
                     case DESTRUCTIVE -> shouldInvalidate = true;
                     case CHECK -> {
-                        shouldInvalidate = invalidationCheck.isInvalidated(
+                        shouldInvalidate = checkRegistry.isInvalidated(
                                 edge.child(), changedOutputs, oldValues, newValues);
                     }
                     case NONE -> { /* skip */ }
@@ -454,7 +552,7 @@ The observer holds per-tenant context and serializes cascade processing via a si
 ```java
 @ApplicationScoped
 public class GoalInvalidationObserver {
-    @Inject private GoalInvalidationEngine engine;
+    @Inject private GoalInvalidationEngine engine;  // receives GoalInvalidationCheckRegistry via CDI
     @Inject private GoalResolver resolver;
     @Inject private GoalRegistry registry;
     @Inject private GoalStateEvaluator stateEvaluator;
@@ -549,6 +647,18 @@ public class GoalInvalidationObserver {
 
 **Abort threshold semantics:** When the cascade invalidates >50% of graph nodes, `abortedToFullReplan` is true. The observer clears ALL resolutions (blank-slate re-plan) rather than just the invalidated ones. Per Fox et al. (2006), replanning from scratch outperforms iterative repair for pervasive cascades.
 
+**Lifecycle integration:** `LifecycleManager.start()` calls `invalidationObserver.registerTenant()` after planning the initial graph. `LifecycleManager.stop()` calls `invalidationObserver.deregisterTenant()`. The observer is injected into `LifecycleManager` via CDI:
+
+```java
+// In LifecycleManager.start():
+invalidationObserver.registerTenant(tenancyId, targetGoal, resolvedGraph);
+
+// In LifecycleManager.stop():
+invalidationObserver.deregisterTenant(tenancyId);
+```
+
+If `registerTenant()` is never called (no goal planning in the application), `onResolutionChanged()` silently drops all events — the loop finds no matching tenant context. This is correct: without goal planning, there is no graph to cascade through.
+
 **Spring equivalent:** `@EventListener` on `ResolutionChanged` in `goal/runtime-spring`.
 
 ## YAML Syntax
@@ -631,6 +741,42 @@ if (outputs != null) {
 
 **Module:** `goal/annotations`
 
+## GoalResolver Changes
+
+`GoalResolver.plan()` currently produces `ResolvedGoalGraph(resolved, dependencies)` where `dependencies` is `Map<String, Set<String>>`. This must change to produce `List<GoalEdge>` for the invalidation engine.
+
+**Backward-chaining path** (`buildGraphFromWalk()`): The resolver already has the `GoalRequirement` available when creating dependency entries. Change the walk to build `List<GoalEdge>`:
+
+```java
+// Old:
+dependencies.computeIfAbsent(goalName, k -> new HashSet<>()).add(depName);
+
+// New — the requirement is available in the switch:
+case GoalRequirement.Named named -> {
+    edges.add(new GoalEdge(named.goalName(), goalName, named));
+    buildGraphFromWalk(named.goalName(), registry, state, visited, resolved, edges);
+}
+case GoalRequirement.Capability cap -> {
+    GoalDefinition provider = resolveCapability(cap, registry, state);
+    if (provider != null) {
+        edges.add(new GoalEdge(provider.name(), goalName, cap));
+        buildGraphFromWalk(provider.name(), registry, state, visited, resolved, edges);
+    }
+}
+```
+
+**GOAP path**: The GOAP action sequence produces a linear chain. Create `GoalEdge` objects from the linear ordering, using the original `GoalRequirement` from the goal definition (fall back to `GoalRequirement.named()` with empty consumes for GOAP-inferred edges).
+
+Both paths produce `new ResolvedGoalGraph(resolved, edges)` using the two-arg backward-compatible constructor.
+
+## Cascade Depth and CHECK Precision
+
+At the **first cascade level**, CHECK-tier evaluations receive full change context: the specific output names that changed and their old/new values from the `Resolution`. The `GoalInvalidationCheck` can make a precise domain-specific decision.
+
+At **deeper cascade levels**, when a child goal is invalidated and the cascade continues to its dependents, the old and new value maps are empty (`Map.of()`). The check receives the invalidated goal's output names as `changedOutputs` but cannot compare specific values — the goal's resolution is being cleared and no new values exist yet.
+
+This is by design: a deeply-cascaded invalidation means "your parent was invalidated; are you still valid?" The check can answer this by querying infrastructure state directly if needed. The default implementation returns `true` (conservative — treat as invalidated), which means deeper CHECK edges behave as DESTRUCTIVE. This is correct: when a parent is torn down, the conservative assumption is that its dependents are also invalid.
+
 ## ForEach Goals and Invalidation
 
 `GoalDefinition.forEach` generates multiple goal instances from a template. When a parent of a forEach goal changes, all generated instances share the same `consumes`/impact declarations from the template. The invalidation engine walks edges by goal name — generated instance names (e.g., `signal-registered-1`, `signal-registered-2`) appear as separate goals in the resolved graph with their own edges. The cascade naturally handles them as independent goals. No special-case logic needed.
@@ -644,6 +790,7 @@ if (outputs != null) {
 | `GoalEdge` | `goal/api` | 1 |
 | `InvalidationResult` | `goal/api` | 1 |
 | `GoalInvalidationCheck` | `goal/api` | 1 |
+| `GoalInvalidationCheckRegistry` | `goal/core` | 1 |
 | `GoalInvalidationEngine` | `goal/core` | 1 |
 | `ResolutionChanged` | `goal/runtime` | 2 |
 | `ResolutionChangeDecorator` | `goal/runtime` | 2 |
@@ -691,13 +838,18 @@ Per-output `ImpactKind` determines the response:
 
 ## Migration
 
-Backward compatible throughout:
+API-level backward compatible:
 - `GoalRequirement.named("x")` → empty consumes list (Tier 1 behavior, no cascade)
 - `GoalDefinition` with no `outputs` → empty list (no causal link data to track)
 - `Resolution.of("x")` → empty outputValues (existing callers unchanged)
-- `ResolvedGoalGraph` consumers using `dependencies` → `dependenciesOf()` derived view
+- `ResolvedGoalGraph` consumers using `dependenciesOf()` → derived view from edges (same return type)
 - `Dependency(from, to)` → unchanged (no metadata added to DS layer)
-- Existing GoalResolver behavior unchanged — enrichment is additive
+- `GoalInvalidationCheck` — no checks registered → all CHECK edges treated as DESTRUCTIVE (conservative default)
+
+**Breaking changes (internal, mechanical migration):**
+- `Resolution` record gains `outputValues` field — the canonical constructor changes from 3 to 4 parameters. Direct `new Resolution(a, b, c)` calls must add the output values parameter. Static factories `Resolution.of(name)` and `Resolution.of(name, confirmedBy)` are unchanged.
+- `ResolvedGoalGraph` constructor changes from `(List<ResolvedGoal>, Map<String, Set<String>>)` to `(List<ResolvedGoal>, List<GoalEdge>)`. `GoalResolver` is the primary producer — its edge-building change is detailed in §GoalResolver Changes.
+- `GoalResolutionEntity` gains an `output_values` TEXT column — schema migration required (see §JPA Persistence Changes). Nullable column, no data migration.
 
 ## Rollback
 
