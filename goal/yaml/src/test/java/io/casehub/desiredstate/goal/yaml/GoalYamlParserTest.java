@@ -3,6 +3,7 @@ package io.casehub.desiredstate.goal.yaml;
 import io.casehub.desiredstate.api.HumanGating;
 import io.casehub.desiredstate.goal.GoalDefinition;
 import io.casehub.desiredstate.goal.GoalRequirement;
+import io.casehub.desiredstate.goal.ImpactKind;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
@@ -382,5 +383,65 @@ class GoalYamlParserTest {
                 .isEqualTo("signal-cli-installed");
     }
 
+    @Test
+    void parsesOutputsAnnotation() throws Exception {
+        String yaml = """
+                #@goal(signal-number)
+                #@outputs(provider, number, credentials)
+                achieve:
+                  - shell:
+                      command: echo ok
+                """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        assertThat(goal.outputs()).hasSize(3);
+        assertThat(goal.outputs().get(0).name()).isEqualTo("provider");
+        assertThat(goal.outputs().get(1).name()).isEqualTo("number");
+        assertThat(goal.outputs().get(2).name()).isEqualTo("credentials");
+    }
 
+    @Test
+    void parsesConsumesOnCapabilityRequires() throws Exception {
+        String yaml = """
+                #@goal(signal-registered)
+                #@requires(capability: signal-number, consumes: {provider: DESTRUCTIVE, number: CHECK})
+                achieve:
+                  - shell:
+                      command: echo ok
+                """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        assertThat(goal.requires()).hasSize(1);
+        GoalRequirement.Capability cap = (GoalRequirement.Capability) goal.requires().getFirst();
+        assertThat(cap.name()).isEqualTo("signal-number");
+        assertThat(cap.consumes()).hasSize(2);
+        assertThat(cap.consumes().get(0).outputName()).isEqualTo("provider");
+        assertThat(cap.consumes().get(0).impact()).isEqualTo(ImpactKind.DESTRUCTIVE);
+        assertThat(cap.consumes().get(1).outputName()).isEqualTo("number");
+        assertThat(cap.consumes().get(1).impact()).isEqualTo(ImpactKind.CHECK);
+    }
+
+    @Test
+    void noOutputsAnnotationReturnsEmptyList() throws Exception {
+        String yaml = """
+                #@goal(simple)
+                achieve:
+                  - shell:
+                      command: echo ok
+                """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        assertThat(goal.outputs()).isEmpty();
+    }
+
+    @Test
+    void requiresWithoutConsumesHasEmptyConsumes() throws Exception {
+        String yaml = """
+                #@goal(child)
+                #@requires(parent)
+                achieve:
+                  - shell:
+                      command: echo ok
+                """;
+        GoalDefinition goal = parser.parse(yaml).goal();
+        GoalRequirement.Named named = (GoalRequirement.Named) goal.requires().getFirst();
+        assertThat(named.consumes()).isEmpty();
+    }
 }

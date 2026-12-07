@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 import io.casehub.desiredstate.api.HumanGating;
 import io.casehub.desiredstate.goal.ConditionProbe;
+import io.casehub.desiredstate.goal.ConsumedOutput;
 import io.casehub.desiredstate.goal.GoalDefinition;
+import io.casehub.desiredstate.goal.GoalOutput;
 import io.casehub.desiredstate.goal.GoalRequirement;
+import io.casehub.desiredstate.goal.ImpactKind;
 import io.casehub.yaml.core.annotation.Annotation;
 import io.casehub.yaml.core.annotation.AnnotationArg;
 import io.casehub.yaml.core.annotation.AnnotationExtractor;
@@ -97,11 +100,12 @@ public class GoalYamlParser {
                                         : AnnotationMap.empty();
         List<ResolvedStep> achieve = parseAchieve(root, stepAnnotations);
 
-        Map<String, Object> metadata    = parseMetadata(documentAnnotations);
-        HumanGating         humanGating = parseHumanGating(documentAnnotations);
+        Map<String, Object>  metadata    = parseMetadata(documentAnnotations);
+        HumanGating          humanGating = parseHumanGating(documentAnnotations);
+        List<GoalOutput>     outputs     = resolveOutputs(documentAnnotations);
 
         GoalDefinition goal = new GoalDefinition(name, description, provides, requires,
-                                                 satisfiedWhen, achieve, metadata, priority, forEach, humanGating);
+                                                 satisfiedWhen, achieve, metadata, priority, forEach, humanGating, outputs);
         return new GoalParseResult(goal, documentAnnotations);
     }
 
@@ -141,24 +145,46 @@ public class GoalYamlParser {
         return parseProvides(root);
     }
 
+    private List<GoalOutput> resolveOutputs(AnnotationMap annotations) {
+        var annotation = annotations.forDocument("outputs");
+        if (annotation.isEmpty()) return List.of();
+        List<GoalOutput> result = new ArrayList<>();
+        for (AnnotationArg arg : annotation.get().args()) {
+            if (arg instanceof AnnotationArg.Positional p) {
+                result.add(new GoalOutput(p.value()));
+            }
+        }
+        return result;
+    }
+
     private List<GoalRequirement> resolveRequires(JsonNode root, AnnotationMap annotations) {
         var annotation = annotations.forDocument("requires");
         if (annotation.isPresent()) {
-            List<GoalRequirement> result  = new ArrayList<>();
-            List<AnnotationArg>   args    = annotation.get().args();
-            String                capName = null;
-            String                capSub  = null;
+            List<GoalRequirement>  result   = new ArrayList<>();
+            List<AnnotationArg>    args     = annotation.get().args();
+            String                 capName  = null;
+            String                 capSub   = null;
+            List<ConsumedOutput>   consumes = new ArrayList<>();
             for (AnnotationArg arg : args) {
                 if (arg instanceof AnnotationArg.Positional p) {
                     result.add(GoalRequirement.named(p.value()));
                 } else if (arg instanceof AnnotationArg.Named n) {
-                    if ("capability".equals(n.name())) {capName = n.value();} else if ("sub".equals(n.name())) {
-                        capSub = n.value();
+                    if ("capability".equals(n.name())) {capName = n.value();}
+                    else if ("sub".equals(n.name())) {capSub = n.value();}
+                } else if (arg instanceof AnnotationArg.NamedMap m && "consumes".equals(m.name())) {
+                    for (var entry : m.values().entrySet()) {
+                        consumes.add(new ConsumedOutput(entry.getKey(),
+                                ImpactKind.valueOf(entry.getValue())));
                     }
                 }
             }
             if (capName != null) {
-                result.add(GoalRequirement.capability(capName, capSub));
+                result.add(GoalRequirement.capability(capName, capSub, consumes));
+            } else if (!consumes.isEmpty() && !result.isEmpty()) {
+                GoalRequirement last = result.removeLast();
+                if (last instanceof GoalRequirement.Named named) {
+                    result.add(GoalRequirement.named(named.goalName(), consumes));
+                }
             }
             return result;
         }
