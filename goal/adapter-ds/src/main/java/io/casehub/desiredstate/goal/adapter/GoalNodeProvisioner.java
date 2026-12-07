@@ -60,9 +60,13 @@ public class GoalNodeProvisioner implements NodeProvisioner {
             };
             VariableResolver resolver = new VariableResolver(Map.of("var", varSource), Set.of());
             ResolvedStep block = new ResolvedStep.BlockStep("rollback", rollback, Map.of());
-            stepRunner.run(block, resolver);
+            Result result = stepRunner.run(block, resolver);
+            if (!result.isSuccess()) {
+                return new DeprovisionResult.Failed(((Result.Failure) result).message());
+            }
         } catch (Exception e) {
             LOG.warning("Rollback failed for " + node.id() + ": " + e.getMessage());
+            return new DeprovisionResult.Failed("Rollback failed for " + node.id() + ": " + e.getMessage());
         }
         return new DeprovisionResult.Success();
     }

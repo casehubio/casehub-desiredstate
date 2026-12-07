@@ -120,7 +120,7 @@ class GoalNodeProvisionerTest {
     }
 
     @Test
-    void deprovision_succeedsEvenWhenRollbackFails() {
+    void deprovision_returnsFailedWhenRollbackThrowsException() {
         StepRunner failingRunner = (step, resolver) -> {
             throw new RuntimeException("network error");
         };
@@ -137,7 +137,28 @@ class GoalNodeProvisionerTest {
         DeprovisionResult result = failProvisioner.deprovision(node,
                 new DeprovisionContext("tenant-1", EMPTY_GRAPH));
 
-        assertThat(result).isInstanceOf(DeprovisionResult.Success.class);
+        assertThat(result).isInstanceOf(DeprovisionResult.Failed.class);
+        assertThat(((DeprovisionResult.Failed) result).reason()).contains("network error");
+    }
+
+    @Test
+    void deprovision_returnsFailedWhenRollbackStepReturnsFailure() {
+        StepRunner failRunner = (step, resolver) -> Result.failed("rollback step error");
+        GoalNodeProvisioner failProvisioner = new GoalNodeProvisioner(failRunner);
+
+        ResolvedStep step = new ResolvedStep.PluginStep(
+                "json-rpc", "unregister", Map.of(), Map.of());
+        GoalDefinition def = GoalDefinition.builder("goal-a")
+                .rollback(List.of(step))
+                .build();
+        GoalNodeSpec spec = new GoalNodeSpec(def, Map.of("number", "+1234"));
+        DesiredNode node = new DesiredNode(NodeId.of("goal-a"), spec, HumanGating.NONE);
+
+        DeprovisionResult result = failProvisioner.deprovision(node,
+                new DeprovisionContext("tenant-1", EMPTY_GRAPH));
+
+        assertThat(result).isInstanceOf(DeprovisionResult.Failed.class);
+        assertThat(((DeprovisionResult.Failed) result).reason()).contains("rollback step error");
     }
 
     @Test
