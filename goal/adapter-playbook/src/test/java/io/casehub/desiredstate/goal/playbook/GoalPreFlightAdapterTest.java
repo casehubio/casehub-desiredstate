@@ -156,6 +156,42 @@ class GoalPreFlightAdapterTest {
         assertThat(seq.isEmpty()).isTrue();
     }
 
+    @Test
+    void extractsOnFailureAsFailureHandler() {
+        var onFailure = Map.<String, Object>of(
+                "request-intervention", Map.of("reason", "CAPTCHA required"));
+        var pluginStep = new ResolvedStep.PluginStep(
+                "register", "json-rpc",
+                Map.of("method", "register"),
+                Map.of("on-failure", onFailure));
+
+        ResolvedGoalGraph graph = new ResolvedGoalGraph(
+                List.of(new ResolvedGoal(GoalDefinition.builder("test-goal")
+                        .achieve(List.of(pluginStep))
+                        .build(), false)),
+                List.of());
+        PreFlightSequence seq = adapter.adapt(graph);
+
+        assertThat(seq.steps()).hasSize(1);
+        var step = seq.steps().get(0);
+        assertThat(step.failureHandler()).isNotNull();
+        assertThat(step.failureHandler().stepType()).isEqualTo("request-intervention");
+        assertThat(step.failureHandler().params()).containsEntry("reason", "CAPTCHA required");
+    }
+
+    @Test
+    void noOnFailureProducesNullHandler() {
+        ResolvedGoalGraph graph = new ResolvedGoalGraph(
+                List.of(new ResolvedGoal(GoalDefinition.builder("test-goal")
+                        .achieve(List.of(step("command-check", Map.of("command", "which signal-cli"))))
+                        .build(), false)),
+                List.of());
+        PreFlightSequence seq = adapter.adapt(graph);
+
+        assertThat(seq.steps()).hasSize(1);
+        assertThat(seq.steps().get(0).failureHandler()).isNull();
+    }
+
     private static ResolvedStep step(String name, Map<String, Object> params) {
         return new ResolvedStep.PluginStep(name, name, Map.copyOf(params), Map.of());
     }

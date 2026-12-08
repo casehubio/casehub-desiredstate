@@ -8,6 +8,7 @@ import io.casehub.yaml.step.catalog.ResolvedStep;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public class GoalPreFlightAdapter {
@@ -49,7 +50,8 @@ public class GoalPreFlightAdapter {
     private void collectPluginSteps(String goalName, ResolvedStep step, List<PreFlightStep> steps) {
         if (step instanceof ResolvedStep.PluginStep ps) {
             steps.add(new PreFlightStep(goalName, ps.name(), ps.params(),
-                    (String) ps.decorators().get("when")));
+                    (String) ps.decorators().get("when"),
+                    extractFailureHandler(ps.decorators())));
         } else if (step instanceof ResolvedStep.BlockStep bs) {
             bs.steps().forEach(s -> collectPluginSteps(goalName, s, steps));
         } else if (step instanceof ResolvedStep.IfElseStep ie) {
@@ -68,5 +70,18 @@ public class GoalPreFlightAdapter {
         } else if (step instanceof ResolvedStep.RaceStep rs) {
             rs.branches().forEach(s -> collectPluginSteps(goalName, s, steps));
         }
+    }
+
+    @SuppressWarnings("unchecked")
+    private PreFlightStep.FailureHandler extractFailureHandler(Map<String, Object> decorators) {
+        var onFailure = decorators.get("on-failure");
+        if (!(onFailure instanceof Map<?, ?> failureMap) || failureMap.isEmpty()) {
+            return null;
+        }
+        var entry = ((Map<String, Object>) failureMap).entrySet().iterator().next();
+        var params = entry.getValue() instanceof Map<?, ?>
+                ? (Map<String, Object>) entry.getValue()
+                : Map.<String, Object>of();
+        return new PreFlightStep.FailureHandler(entry.getKey(), params);
     }
 }
