@@ -1,11 +1,14 @@
 package io.casehub.desiredstate.goal.playbook;
 
+import io.casehub.desiredstate.goal.GoalEdge;
 import io.casehub.desiredstate.goal.ResolvedGoal;
 import io.casehub.desiredstate.goal.ResolvedGoalGraph;
 import io.casehub.yaml.step.catalog.ResolvedStep;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 public class GoalPreFlightAdapter {
 
@@ -13,6 +16,28 @@ public class GoalPreFlightAdapter {
         List<PreFlightStep> steps = new ArrayList<>();
 
         for (ResolvedGoal resolved : graph.unsatisfied()) {
+            for (ResolvedStep step : resolved.definition().achieve()) {
+                collectPluginSteps(resolved.name(), step, steps);
+            }
+        }
+
+        return new PreFlightSequence(steps);
+    }
+
+    public PreFlightSequence adaptRoots(ResolvedGoalGraph graph) {
+        Set<String> children = new HashSet<>();
+        for (GoalEdge edge : graph.edges()) {
+            children.add(edge.child());
+        }
+
+        List<PreFlightStep> steps = new ArrayList<>();
+        for (ResolvedGoal resolved : graph.unsatisfied()) {
+            if (children.contains(resolved.name())) {
+                boolean allDepsSatisfied = graph.dependenciesOf(resolved.name()).stream()
+                        .allMatch(dep -> graph.goals().stream()
+                                .anyMatch(g -> g.name().equals(dep) && g.alreadySatisfied()));
+                if (!allDepsSatisfied) continue;
+            }
             for (ResolvedStep step : resolved.definition().achieve()) {
                 collectPluginSteps(resolved.name(), step, steps);
             }
