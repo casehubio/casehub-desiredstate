@@ -1,14 +1,19 @@
 package io.casehub.desiredstate.runtime;
 
 import io.casehub.desiredstate.api.DesiredNode;
+import io.casehub.desiredstate.api.DesiredStateEventTypes;
 import io.casehub.desiredstate.api.DesiredStateGraph;
 import io.casehub.desiredstate.api.DesiredStateGraphFactory;
-import io.casehub.desiredstate.api.DesiredStateEventTypes;
+import io.casehub.desiredstate.api.FaultPolicy;
+import io.casehub.desiredstate.api.FaultType;
 import io.casehub.desiredstate.api.HumanGating;
+import io.casehub.desiredstate.api.InMemoryFaultCountStore;
 import io.casehub.desiredstate.api.NodeId;
 import io.casehub.desiredstate.api.NodeSpec;
 import io.casehub.desiredstate.api.NodeType;
 import io.casehub.desiredstate.api.RollbackResolution;
+import io.casehub.desiredstate.api.ThresholdFaultPolicy;
+import io.casehub.desiredstate.api.TypedFaultPolicy;
 import io.casehub.desiredstate.testing.CannedEventSource;
 import io.casehub.desiredstate.testing.MockActualStateAdapter;
 import io.casehub.desiredstate.testing.MockTransitionExecutor;
@@ -111,6 +116,47 @@ class ReconciliationLoopManualResolutionTest {
         assertThat(current.nodes()).containsKey(NodeId.of("node-a"));
         assertThat(current.nodes()).containsKey(NodeId.of("node-b"));
     }
+
+    @Test
+    void skipCleanupResetsFaultCounts() {
+        var faultCountStore = new InMemoryFaultCountStore();
+        var reviewType      = NodeType.of("test:review");
+        var policy = ThresholdFaultPolicy.builder()
+                                         .faultTypes(Set.of(FaultType.PROVISION_FAILED))
+                                         .tier(3, TypedFaultPolicy.of(reviewType, FaultPolicy.addReviewNode(
+                                                 (event, graph) -> new SimpleSpec())))
+                                         .faultCountStore(faultCountStore)
+                                         .namespace("test-ns")
+                                         .build();
+        var faultEngineWithPolicy = new FaultPolicyEngine(List.of(policy));
+        var adapterRouter         = new DefaultActualStateAdapterRouter(List.of(actualAdapter));
+        var loopWithPolicy = ReconciliationLoop.builder(
+                                                       planner, testExecutor, adapterRouter, faultEngineWithPolicy, testEventSource::stream)
+                                               .debounceWindow(TEST_DEBOUNCE)
+                                               .resyncInterval(TEST_RESYNC)
+                                               .cloudEventSink(emittedEvents::add)
+                                               .build();
+
+        try {
+            DesiredStateGraph graph = graphWith("node-a");
+            loopWithPolicy.start("t1", graph);
+
+            // Drive up fault count to 2
+            var nodeId = NodeId.of("node-a");
+            faultCountStore.incrementAndGet("test-ns", "t1", nodeId);
+            faultCountStore.incrementAndGet("test-ns", "t1", nodeId);
+            assertThat(faultCountStore.getCount("test-ns", "t1", nodeId)).isEqualTo(2);
+
+            loopWithPolicy.resolveRollbackFailure("t1", "node-a", RollbackResolution.SKIP_CLEANUP, "operator");
+
+            assertThat(faultCountStore.getCount("test-ns", "t1", nodeId))
+                    .as("SKIP_CLEANUP should reset fault counts so next faults start fresh")
+                    .isEqualTo(0);
+        } finally {
+            loopWithPolicy.shutdown();
+        }
+    }
+
 
     @Test
     void resolutionEmitsCloudEvent() {
