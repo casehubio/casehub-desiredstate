@@ -410,37 +410,45 @@ public class ReconciliationLoop {
                     "Node " + nodeId + " not found in version " + version);
         }
 
-        DesiredStateGraph current     = loop.desiredRef.get();
-        DesiredNode       currentNode = current.nodes().get(nodeId);
-        if (currentNode == null) {
-            throw new IllegalArgumentException(
-                    "Node " + nodeId + " not present in current graph");
+        loop.reconcileLock.lock();
+        try {
+            DesiredStateGraph current     = loop.desiredRef.get();
+            DesiredNode       currentNode = current.nodes().get(nodeId);
+            if (currentNode == null) {
+                throw new IllegalArgumentException(
+                        "Node " + nodeId + " not present in current graph");
+            }
+
+            if (!currentNode.type().equals(historicalNode.type())) {
+                throw new IllegalArgumentException(
+                        "Node " + nodeId + " type mismatch: current=" + currentNode.type()
+                        + ", historical=" + historicalNode.type());
+            }
+
+            DesiredNode rolledBack = new DesiredNode(
+                    currentNode.id(), historicalNode.spec(),
+                    currentNode.humanGating(), currentNode.hooks(),
+                    currentNode.targetStatus());
+
+            DesiredStateGraph updated = current.withNode(rolledBack);
+
+            long currentVersion = historyStore.listVersions(tenancyId).stream()
+                                              .mapToLong(io.casehub.desiredstate.api.HistoryEntry::version).max().orElse(0);
+
+            String rollbackId = java.util.UUID.randomUUID().toString();
+
+            rollbackCheckpointStore.save(tenancyId, new RollbackCheckpoint(
+                    rollbackId, currentVersion, version, initiatedBy, Instant.now()));
+
+            cloudEventSink.accept(eventEmitter.nodeRollbackInitiated(
+                    new io.casehub.desiredstate.api.NodeRollbackInitiatedData(
+                            tenancyId, nodeId.value(), currentVersion, version, initiatedBy,
+                            rollbackId, java.time.Instant.now())));
+
+            loop.updateDesiredInternal(updated, "node-rollback", initiatedBy, true);
+        } finally {
+            loop.reconcileLock.unlock();
         }
-
-        if (!currentNode.type().equals(historicalNode.type())) {
-            throw new IllegalArgumentException(
-                    "Node " + nodeId + " type mismatch: current=" + currentNode.type()
-                    + ", historical=" + historicalNode.type());
-        }
-
-        DesiredNode rolledBack = new DesiredNode(
-                currentNode.id(), historicalNode.spec(),
-                currentNode.humanGating(), currentNode.hooks(),
-                currentNode.targetStatus());
-
-        DesiredStateGraph updated = current.withNode(rolledBack);
-
-        long currentVersion = historyStore.listVersions(tenancyId).stream()
-                                          .mapToLong(io.casehub.desiredstate.api.HistoryEntry::version).max().orElse(0);
-
-        String rollbackId = java.util.UUID.randomUUID().toString();
-
-        cloudEventSink.accept(eventEmitter.nodeRollbackInitiated(
-                new io.casehub.desiredstate.api.NodeRollbackInitiatedData(
-                        tenancyId, nodeId.value(), currentVersion, version, initiatedBy,
-                        rollbackId, java.time.Instant.now())));
-
-        loop.updateDesiredInternal(updated, "node-rollback", initiatedBy, true);
     }
 
 
