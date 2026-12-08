@@ -114,7 +114,13 @@ public class SituationRecompilerDispatchCore {
         if (result.isEmpty()) {
             return;
         }
-        lifecycleManager.updateDesired(tenancyId, result.get());
+        if (isComposedMode()) {
+            DesiredStateGraph recomposed = compositionEngine.recompose(
+                    tenancyId, compositionEngine.getTenantState(tenancyId));
+            lifecycleManager.updateDesired(tenancyId, CompilationResult.single(recomposed));
+        } else {
+            lifecycleManager.updateDesired(tenancyId, result.get());
+        }
         reconciliationLoop.requestReconciliation(tenancyId);
         LOG.fine(() -> "Situation recompilation applied for tenant " + tenancyId);
     }

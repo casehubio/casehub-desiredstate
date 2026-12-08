@@ -138,6 +138,20 @@ class SituationRecompilerDispatchComposedTest {
     }
 
     @Test
+    void triggeredInComposedModeAppliesRecomposedGraphNotDomainFragment() {
+        DesiredStateGraph composed = graphA.overlay(graphB);
+        loop.start("t1", composed);
+        compositionEngine.setTenantState("t1", compositionEngine.initTenantState());
+
+        SituationChangeEvent event = triggeredEvent("t1", "sit-1");
+        dispatch.handleSituationChange(event);
+
+        DesiredStateGraph desired = loop.getDesired("t1");
+        assertThat(desired.nodes()).containsKey(NodeId.of("a1"));
+        assertThat(desired.nodes()).containsKey(NodeId.of("b1"));
+    }
+
+    @Test
     void triggeredUsesDirectPathWhenCompositionNotActive() {
         var dispatchWithoutComposition = new SituationRecompilerDispatchCore(
                 new SituationRecompilerEngine(List.of(new SituationRecompiler() {

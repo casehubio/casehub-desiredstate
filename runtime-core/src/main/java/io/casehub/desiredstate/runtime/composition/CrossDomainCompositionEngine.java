@@ -354,7 +354,7 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
     Map<DomainId, DomainRegistration> domainConfigs() { return domainConfigs; }
     ConcurrentHashMap<String, TenantCompositionState> tenantStates() { return tenantStates; }
 
-    DesiredStateGraph recompose(String tenancyId, TenantCompositionState tenantState) {
+    public DesiredStateGraph recompose(String tenancyId, TenantCompositionState tenantState) {
         DesiredStateGraph composed = graphFactory.empty();
         for (DomainId domainId : topologicalOrder) {
             DomainPhaseState phaseState = tenantState.phases().get(domainId);
