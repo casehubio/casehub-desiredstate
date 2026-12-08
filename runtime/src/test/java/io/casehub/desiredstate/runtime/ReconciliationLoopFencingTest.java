@@ -141,6 +141,118 @@ class ReconciliationLoopFencingTest {
     }
 
     @Test
+    void rollbackNodeWaitsForInFlightReconciliation() throws Exception {
+        record SpecV1() implements NodeSpec {
+            @Override
+            public NodeType nodeType() {return NodeType.of("test");}
+        }
+        record SpecV2() implements NodeSpec {
+            @Override
+            public NodeType nodeType() {return NodeType.of("test");}
+        }
+
+        var executionStarted  = new CountDownLatch(1);
+        var executionBlocker  = new CountDownLatch(1);
+        var rollbackCompleted = new AtomicBoolean(false);
+        var callCount         = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        TransitionExecutor blockingExecutor = (plan, tenancyId) -> {
+            if (callCount.incrementAndGet() > 1) {
+                executionStarted.countDown();
+                try {
+                    executionBlocker.await(5, TimeUnit.SECONDS);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return new TransitionResult(Map.of());
+        };
+
+        var adapterRouter = new DefaultActualStateAdapterRouter(List.of(actualAdapter));
+        loop = ReconciliationLoop.builder(planner, blockingExecutor, adapterRouter, faultEngine, testEventSource::stream)
+                                 .debounceWindow(Duration.ofMillis(10))
+                                 .resyncInterval(TEST_RESYNC)
+                                 .historyStore(historyStore)
+                                 .cloudEventSink(emittedEvents::add)
+                                 .build();
+
+        var g1 = factory.of(
+                List.of(new DesiredNode(NodeId.of("n1"), new SpecV1(), HumanGating.NONE)),
+                List.of());
+        var g2 = factory.of(
+                List.of(new DesiredNode(NodeId.of("n1"), new SpecV2(), HumanGating.NONE)),
+                List.of());
+
+        loop.start("t1", g1);
+        loop.updateDesired("t1", g2);
+
+        loop.requestReconciliation("t1");
+
+        assertThat(executionStarted.await(2, TimeUnit.SECONDS)).isTrue();
+
+        Thread rollbackThread = new Thread(() -> {
+            var  versions = historyStore.listVersions("t1");
+            long v1       = versions.get(versions.size() - 1).version();
+            loop.rollbackNode("t1", NodeId.of("n1"), v1, "admin");
+            rollbackCompleted.set(true);
+        });
+        rollbackThread.start();
+
+        Thread.sleep(200);
+
+        // rollbackNode should NOT have completed — reconcile holds the lock
+        assertThat(rollbackCompleted.get()).isFalse();
+
+        executionBlocker.countDown();
+
+        rollbackThread.join(5000);
+        assertThat(rollbackCompleted.get()).isTrue();
+
+        DesiredStateGraph current = loop.getDesired("t1");
+        assertThat(current.nodes().get(NodeId.of("n1")).spec()).isInstanceOf(SpecV1.class);
+    }
+
+    @Test
+    void reconcileSkippedWhileRollbackNodeInProgress() throws Exception {
+        record SpecA() implements NodeSpec {
+            @Override
+            public NodeType nodeType() {return NodeType.of("test");}
+        }
+        record SpecB() implements NodeSpec {
+            @Override
+            public NodeType nodeType() {return NodeType.of("test");}
+        }
+
+        var                adapterRouter = new DefaultActualStateAdapterRouter(List.of(actualAdapter));
+        TransitionExecutor executor      = (plan, tenancyId) -> new TransitionResult(Map.of());
+        loop = ReconciliationLoop.builder(planner, executor, adapterRouter, faultEngine, testEventSource::stream)
+                                 .debounceWindow(TEST_DEBOUNCE)
+                                 .resyncInterval(TEST_RESYNC)
+                                 .historyStore(historyStore)
+                                 .cloudEventSink(emittedEvents::add)
+                                 .build();
+
+        var g1 = factory.of(
+                List.of(new DesiredNode(NodeId.of("n1"), new SpecA(), HumanGating.NONE)),
+                List.of());
+        var g2 = factory.of(
+                List.of(new DesiredNode(NodeId.of("n1"), new SpecB(), HumanGating.NONE)),
+                List.of());
+
+        loop.start("t1", g1);
+        loop.updateDesired("t1", g2);
+
+        var  versions = historyStore.listVersions("t1");
+        long v1       = versions.get(versions.size() - 1).version();
+
+        loop.rollbackNode("t1", NodeId.of("n1"), v1, "admin");
+
+        DesiredStateGraph current = loop.getDesired("t1");
+        assertThat(current.nodes().get(NodeId.of("n1")).spec()).isInstanceOf(SpecA.class);
+    }
+
+
+    @Test
     void reconcileSkippedWhileRollbackInProgress() throws Exception {
         var rollbackStarted = new CountDownLatch(1);
         var rollbackBlocker = new CountDownLatch(1);
