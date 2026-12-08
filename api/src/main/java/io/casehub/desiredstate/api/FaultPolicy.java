@@ -5,6 +5,9 @@ import java.util.List;
 public interface FaultPolicy {
     List<GraphMutation<DesiredNode>> onFault(String tenancyId, FaultEvent event, DesiredStateGraph current, ActualState actual);
 
+    default void resetCount(String tenancyId, NodeId nodeId) {}
+
+
     static TypedFaultPolicy addReviewNode(ReviewSpecFactory specFactory) {
         NodeType reviewType = specFactory.nodeType();
         return new TypedFaultPolicy() {

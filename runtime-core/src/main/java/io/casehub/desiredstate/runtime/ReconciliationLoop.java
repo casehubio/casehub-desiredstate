@@ -484,7 +484,7 @@ public class ReconciliationLoop {
                     loop.updateDesiredInternal(updated, "rollback-resolution", resolvedBy, true);
                 }
                 case SKIP_CLEANUP -> {
-                    // Leave the node in the graph — next cycle reconciles normally
+                    faultPolicyEngine.resetFaultCounts(tenancyId, nid);
                 }
             }
 

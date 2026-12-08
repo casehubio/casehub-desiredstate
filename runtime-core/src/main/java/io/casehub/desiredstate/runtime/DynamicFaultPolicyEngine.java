@@ -8,6 +8,7 @@ import io.casehub.desiredstate.api.FaultEvent;
 import io.casehub.desiredstate.api.FaultPolicy;
 import io.casehub.desiredstate.api.FaultPolicyEvaluator;
 import io.casehub.desiredstate.api.GraphMutation;
+import io.casehub.desiredstate.api.NodeId;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -76,4 +77,12 @@ public class DynamicFaultPolicyEngine implements FaultPolicyEvaluator {
         merged.addAll(dependencyMutations);
         return merged;
     }
+
+    @Override
+    public void resetFaultCounts(String tenancyId, NodeId nodeId) {
+        for (FaultPolicy policy : policies) {
+            policy.resetCount(tenancyId, nodeId);
+        }
+    }
+
 }
