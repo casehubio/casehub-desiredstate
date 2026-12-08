@@ -16,3 +16,4 @@
 | [2026-12-07-mdp03-the-rollback-that-always-succeeded.md](2026-12-07-mdp03-the-rollback-that-always-succeeded.md) | 2026-12-07 | Hardening the rollback execution path — silent failure swallowing, lifecycle states, per-step events, idempotency, retry with backoff |
 | [2026-12-07-mdp04-proving-the-preflight-chain.md](2026-12-07-mdp04-proving-the-preflight-chain.md) | 2026-12-07 | Integration test proving full goal pre-flight pipeline: YAML discovery through backward-chaining resolution to step sequence generation |
 | [2026-12-07-mdp05-cascade-recompilation.md](2026-12-07-mdp05-cascade-recompilation.md) | 2026-12-07 | Cascade recompilation: detecting provides-set changes and cascading to downstream domains |
+| [2026-12-08-mdp01-five-across-the-board.md](2026-12-08-mdp01-five-across-the-board.md) | 2026-12-08 | Five issues cleared: dead GOAP skeleton, adaptive planning mode, json-rpc migration, CDI context test, composed-mode dispatch fix |

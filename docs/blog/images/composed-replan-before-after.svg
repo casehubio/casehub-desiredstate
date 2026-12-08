@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <!-- Background -->
+  <rect width="720" height="400" fill="#fafafa" rx="4"/>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#1a1a1a">Situation Recompilation in Composed Mode</text>
+
+  <!-- BEFORE -->
+  <text x="180" y="58" text-anchor="middle" font-size="13" font-weight="600" fill="#b91c1c">Before (Bug)</text>
+
+  <!-- Domain A box -->
+  <rect x="30" y="75" width="110" height="36" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="85" y="97" text-anchor="middle" font-size="11" fill="#1e40af">Domain A</text>
+
+  <!-- Domain B box -->
+  <rect x="160" y="75" width="110" height="36" rx="4" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="215" y="97" text-anchor="middle" font-size="11" fill="#be185d">Domain B</text>
+
+  <!-- Composed graph -->
+  <rect x="60" y="130" width="180" height="36" rx="4" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="150" y="152" text-anchor="middle" font-size="11" fill="#166534">Composed Graph (A + B)</text>
+
+  <!-- Situation -->
+  <rect x="80" y="185" width="140" height="30" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="150" y="204" text-anchor="middle" font-size="11" fill="#92400e">Situation Triggered</text>
+
+  <!-- Recompiler -->
+  <rect x="60" y="235" width="180" height="30" rx="4" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.5"/>
+  <text x="150" y="254" text-anchor="middle" font-size="11" fill="#4338ca">SituationRecompilerEngine</text>
+
+  <!-- Domain fragment result -->
+  <rect x="60" y="285" width="180" height="30" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="150" y="304" text-anchor="middle" font-size="11" fill="#1e40af">Domain A fragment only</text>
+
+  <!-- LifecycleManager -->
+  <rect x="60" y="335" width="180" height="30" rx="4" fill="#fecaca" stroke="#ef4444" stroke-width="1.5"/>
+  <text x="150" y="354" text-anchor="middle" font-size="11" fill="#991b1b">updateDesired(fragment)</text>
+
+  <!-- Corruption label -->
+  <text x="150" y="387" text-anchor="middle" font-size="11" font-weight="600" fill="#b91c1c">Domain B lost!</text>
+
+  <!-- Arrows BEFORE -->
+  <line x1="150" y1="166" x2="150" y2="185" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="150" y1="215" x2="150" y2="235" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="150" y1="265" x2="150" y2="285" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="150" y1="315" x2="150" y2="335" stroke="#ef4444" stroke-width="1.5" marker-end="url(#arrowRed)"/>
+
+  <!-- AFTER -->
+  <text x="540" y="58" text-anchor="middle" font-size="13" font-weight="600" fill="#166534">After (Fixed)</text>
+
+  <!-- Domain A box -->
+  <rect x="390" y="75" width="110" height="36" rx="4" fill="#dbeafe" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="445" y="97" text-anchor="middle" font-size="11" fill="#1e40af">Domain A</text>
+
+  <!-- Domain B box -->
+  <rect x="520" y="75" width="110" height="36" rx="4" fill="#fce7f3" stroke="#ec4899" stroke-width="1.5"/>
+  <text x="575" y="97" text-anchor="middle" font-size="11" fill="#be185d">Domain B</text>
+
+  <!-- Composed graph -->
+  <rect x="420" y="130" width="180" height="36" rx="4" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="510" y="152" text-anchor="middle" font-size="11" fill="#166534">Composed Graph (A + B)</text>
+
+  <!-- Situation -->
+  <rect x="440" y="185" width="140" height="30" rx="4" fill="#fef3c7" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="510" y="204" text-anchor="middle" font-size="11" fill="#92400e">Situation Triggered</text>
+
+  <!-- CompositionEngine -->
+  <rect x="420" y="235" width="180" height="30" rx="4" fill="#d1fae5" stroke="#10b981" stroke-width="1.5"/>
+  <text x="510" y="254" text-anchor="middle" font-size="11" fill="#065f46">CompositionEngine.handleReplan</text>
+
+  <!-- Recompose -->
+  <rect x="420" y="285" width="180" height="30" rx="4" fill="#f0fdf4" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="510" y="304" text-anchor="middle" font-size="11" fill="#166534">recompose(A' + B)</text>
+
+  <!-- LifecycleManager -->
+  <rect x="420" y="335" width="180" height="30" rx="4" fill="#d1fae5" stroke="#22c55e" stroke-width="1.5"/>
+  <text x="510" y="354" text-anchor="middle" font-size="11" fill="#166534">updateDesired(full graph)</text>
+
+  <!-- Both domains preserved -->
+  <text x="510" y="387" text-anchor="middle" font-size="11" font-weight="600" fill="#166534">Both domains preserved</text>
+
+  <!-- Arrows AFTER -->
+  <line x1="510" y1="166" x2="510" y2="185" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="510" y1="215" x2="510" y2="235" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="510" y1="265" x2="510" y2="285" stroke="#666" stroke-width="1" marker-end="url(#arrow)"/>
+  <line x1="510" y1="315" x2="510" y2="335" stroke="#22c55e" stroke-width="1.5" marker-end="url(#arrowGreen)"/>
+
+  <!-- Divider -->
+  <line x1="340" y1="50" x2="340" y2="395" stroke="#d4d4d4" stroke-width="1" stroke-dasharray="4,4"/>
+
+  <!-- Arrow markers -->
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#666"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#ef4444"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#22c55e"/>
+    </marker>
+  </defs>
+</svg>
