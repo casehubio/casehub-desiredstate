@@ -336,9 +336,12 @@ public class RuntimeBeans {
             ReconciliationLoop reconciliationLoop,
             io.casehub.desiredstate.api.ActualStateAdapterRouter actualStateRouter,
             io.casehub.desiredstate.api.DesiredStateGraphFactory graphFactory,
-            io.casehub.ras.api.SituationSource situationSource) {
+            io.casehub.ras.api.SituationSource situationSource,
+            Instance<io.casehub.desiredstate.runtime.composition.CrossDomainCompositionEngine> compositionEngineInstance) {
+        var compositionEngine = compositionEngineInstance.isResolvable() ? compositionEngineInstance.get() : null;
         var core = new SituationRecompilerDispatchCore(engine, lifecycleManager,
-                                                       reconciliationLoop, actualStateRouter, graphFactory, situationSource);
+                                                       reconciliationLoop, actualStateRouter, graphFactory, situationSource,
+                                                       compositionEngine);
         engine.setDrainHandler(core::handleDrain);
         return core;
     }

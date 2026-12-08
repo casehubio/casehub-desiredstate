@@ -320,10 +320,12 @@ public class DesiredStateRuntimeAutoConfiguration {
             io.casehub.desiredstate.runtime.ReconciliationLoop reconciliationLoop,
             ActualStateAdapterRouter actualStateRouter,
             io.casehub.desiredstate.api.DesiredStateGraphFactory graphFactory,
-            io.casehub.ras.api.SituationSource situationSource) {
+            io.casehub.ras.api.SituationSource situationSource,
+            org.springframework.beans.factory.ObjectProvider<io.casehub.desiredstate.runtime.composition.CrossDomainCompositionEngine> compositionEngineProvider) {
         var core = new io.casehub.desiredstate.runtime.SituationRecompilerDispatchCore(
                 engine, lifecycleManager, reconciliationLoop,
-                actualStateRouter, graphFactory, situationSource);
+                actualStateRouter, graphFactory, situationSource,
+                compositionEngineProvider.getIfAvailable());
         engine.setDrainHandler(core::handleDrain);
         return core;
     }

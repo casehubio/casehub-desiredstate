@@ -23,6 +23,7 @@ public class SituationRecompilerDispatchCore {
     private final ActualStateAdapterRouter actualStateRouter;
     private final DesiredStateGraphFactory graphFactory;
     private final SituationSource situationSource;
+    private final io.casehub.desiredstate.runtime.composition.CrossDomainCompositionEngine compositionEngine;
 
     public SituationRecompilerDispatchCore(
             SituationRecompilerEngine engine,
@@ -31,12 +32,24 @@ public class SituationRecompilerDispatchCore {
             ActualStateAdapterRouter actualStateRouter,
             DesiredStateGraphFactory graphFactory,
             SituationSource situationSource) {
+        this(engine, lifecycleManager, reconciliationLoop, actualStateRouter, graphFactory, situationSource, null);
+    }
+
+    public SituationRecompilerDispatchCore(
+            SituationRecompilerEngine engine,
+            LifecycleManager lifecycleManager,
+            ReconciliationLoop reconciliationLoop,
+            ActualStateAdapterRouter actualStateRouter,
+            DesiredStateGraphFactory graphFactory,
+            SituationSource situationSource,
+            io.casehub.desiredstate.runtime.composition.CrossDomainCompositionEngine compositionEngine) {
         this.engine = engine;
         this.lifecycleManager = lifecycleManager;
         this.reconciliationLoop = reconciliationLoop;
         this.actualStateRouter = actualStateRouter;
         this.graphFactory = graphFactory;
         this.situationSource = situationSource;
+        this.compositionEngine = compositionEngine;
     }
 
     public void handleColdStart() {
@@ -48,7 +61,12 @@ public class SituationRecompilerDispatchCore {
             DesiredStateGraph current = reconciliationLoop.getDesired(tenancyId);
             var actual = actualStateRouter.readActual(current, tenancyId);
             for (ActiveSituation situation : activeSituations) {
-                var result = engine.recompileImmediate(tenancyId, current, actual, situation, graphFactory);
+                Optional<CompilationResult> result;
+                if (isComposedMode()) {
+                    result = compositionEngine.handleReplan(tenancyId, actual, situation, graphFactory);
+                } else {
+                    result = engine.recompileImmediate(tenancyId, current, actual, situation, graphFactory);
+                }
                 if (result.isPresent()) {
                     applyResult(tenancyId, result);
                     current = reconciliationLoop.getDesired(tenancyId);
@@ -71,8 +89,12 @@ public class SituationRecompilerDispatchCore {
         switch (event.changeType()) {
             case TRIGGERED -> {
                 ActiveSituation situation = toActiveSituation(event);
-                Optional<CompilationResult> result = engine.recompile(
-                        tenancyId, currentGraph, actual, situation, graphFactory);
+                Optional<CompilationResult> result;
+                if (isComposedMode()) {
+                    result = compositionEngine.handleReplan(tenancyId, actual, situation, graphFactory);
+                } else {
+                    result = engine.recompile(tenancyId, currentGraph, actual, situation, graphFactory);
+                }
                 applyResult(tenancyId, result);
             }
             case RESOLVED -> {
@@ -82,6 +104,10 @@ public class SituationRecompilerDispatchCore {
             }
             default -> { }
         }
+    }
+
+    private boolean isComposedMode() {
+        return compositionEngine != null && compositionEngine.isActive();
     }
 
     private void applyResult(String tenancyId, Optional<CompilationResult> result) {
