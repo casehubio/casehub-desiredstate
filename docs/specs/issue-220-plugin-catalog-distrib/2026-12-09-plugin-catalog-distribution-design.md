@@ -98,15 +98,28 @@ Plugin validation failed:
     - Required type 'monitoring-endpoint' has no provisioner
 ```
 
-### 3.6 Module Placement
+### 3.6 Validation Timing
 
-| Framework | Module | Lifecycle hook |
-|-----------|--------|----------------|
-| Quarkus | `plugin/runtime/` | `@Observes StartupEvent` |
-| Spring | `plugin/spring/` | `SmartInitializingSingleton` |
+| Framework | Primary | Fallback |
+|-----------|---------|----------|
+| Quarkus | Build-time (`plugin/deployment/`) via `YamlPluginProcessor` | Startup (`@Observes StartupEvent`) |
+| Spring | — | Startup (`SmartInitializingSingleton`) |
 
-The validation logic itself lives in a framework-neutral class `PluginRequiresValidator`
-in `plugin/runtime/` (alongside existing `PluginDiscovery`). Framework modules call it.
+**Build-time (Quarkus):** `YamlPluginProcessor` already validates plugins at build time
+with full Jandex access (`CombinedIndexBuildItem`). `PluginRequires` validation is added
+to this existing pipeline:
+- `runtimeVersionRange` → read `pom.properties` from combined index
+- `primitives` → cross-reference against `PluginValidator.BUILT_IN_PRIMITIVES` + Jandex
+  scan for `StepPrimitive` implementations
+- `types` → cross-reference against `scanNodeTypes()` output (already builds the
+  `@NodeTypeId` registry)
+
+Build-time validation fails the Maven build with clear error messages.
+
+**Startup (both frameworks):** Framework-neutral `PluginRequiresValidator` in
+`plugin/runtime/` re-validates at startup. This is the primary path for Spring (no build
+augmentation) and a safety net for Quarkus (catches classpath changes between build and
+runtime, e.g. container image assembly).
 
 ### 3.7 Key Classes
 
@@ -131,11 +144,14 @@ static file (Git repo, S3, internal web server):
   "catalogVersion": 1,
   "generatedAt": "2026-12-09T10:00:00Z",
   "runtimeVersion": "1.4.0",
-  "plugins": [
+  "entries": [
     {
+      "kind": "plugin",
       "type": "monitoring-endpoint",
       "version": "1.0.0",
       "description": "HTTP endpoint monitoring with drift detection",
+      "deprecated": false,
+      "supersededBy": null,
       "maven": {
         "groupId": "io.casehub.plugins",
         "artifactId": "casehub-plugin-monitoring",
@@ -159,9 +175,12 @@ static file (Git repo, S3, internal web server):
 
 | Field | Source | Purpose |
 |-------|--------|---------|
+| `kind` | Constant per surface | Entry type: `"plugin"` for YAML plugins. Future: `"bridge"` for bridge adapters |
 | `type` | `PluginHeader.type` | Plugin's node type identifier |
 | `version` | `PluginHeader.version` | Plugin version |
 | `description` | `PluginHeader.description` | Human-readable description |
+| `deprecated` | Catalog generator input | Whether this version is deprecated (security fix or EOL) |
+| `supersededBy` | Catalog generator input | Type identifier of the replacement plugin, if deprecated |
 | `maven` | External (catalog generator input) | Maven coordinates — how to add this plugin as a dependency |
 | `requires` | `PluginRequires` | What this plugin needs to function |
 | `provides.types` | Derived from `PluginHeader.type` | Node types this plugin contributes |
@@ -173,11 +192,12 @@ In `plugin/api/` (shared between generator and any future tooling):
 
 ```java
 record PluginCatalog(int catalogVersion, Instant generatedAt,
-                     String runtimeVersion, List<PluginCatalogEntry> plugins) {}
+                     String runtimeVersion, List<CatalogEntry> entries) {}
 
-record PluginCatalogEntry(String type, String version, String description,
-                          MavenCoordinates maven, PluginRequires requires,
-                          PluginProvides provides) {}
+record CatalogEntry(String kind, String type, String version, String description,
+                    boolean deprecated, String supersededBy,
+                    MavenCoordinates maven, PluginRequires requires,
+                    PluginProvides provides) {}
 
 record MavenCoordinates(String groupId, String artifactId, String version) {}
 
@@ -234,11 +254,11 @@ Enterprises follow the same pattern against their own Maven repository.
 
 ```
 plugin/
-├── api/           ← existing; add PluginCatalog, PluginCatalogEntry,
+├── api/           ← existing; add PluginCatalog, CatalogEntry,
 │                    MavenCoordinates, PluginProvides records
 ├── runtime/       ← existing; add PluginRequiresValidator, RuntimeVersion,
 │                    VersionRangeChecker, PluginValidationException
-├── deployment/    ← existing; unchanged
+├── deployment/    ← existing; add PluginRequires validation to YamlPluginProcessor
 ├── spring/        ← existing; add Spring startup validation hook
 ├── testing/       ← existing; add MockPluginRequiresValidator
 ├── catalog/       ← NEW; CatalogGenerator standalone tool
@@ -278,8 +298,6 @@ plugin/
 
 ## 8. Non-Goals
 
-- **Build-time validation:** No Quarkus deployment module changes. Startup validation
-  catches everything that matters. Build-time can be a follow-up.
 - **Transitive dependency resolution:** If plugin A requires type X provided by plugin B,
   the developer must add both as Maven dependencies. No automatic pulling.
 - **Dynamic plugin loading:** Plugins are still classpath dependencies. No hot-loading
@@ -296,6 +314,28 @@ No breaking changes. `PluginRequires` validation is new behaviour — existing p
 without `requires:` sections pass silently. Plugins that do declare `requires:` will
 now have those declarations enforced. If a plugin's `runtimeVersionRange` is wrong, the
 fix is to update the range, not to disable validation.
+
+---
+
+## 10. Acknowledged Concerns (Deferred)
+
+**Type namespace collisions:** Plugin types are bare strings (`"monitoring-endpoint"`).
+Two independent teams could create plugins with colliding types. Recommended convention:
+`vendor.plugin-name` (e.g. `acme.monitoring-endpoint`). Not enforced at runtime in this
+iteration — enforcement is a follow-up once the convention is established.
+
+**Integrity verification:** YAML plugins execute HTTP calls, expression evaluations, and
+reference credentials via `${auth.*}` interpolation. A tampered plugin JAR is a security
+risk. Maven artifact signing (GPG `.asc` files) is the standard Java ecosystem answer.
+Maven Central requires signatures; enterprise repositories (Nexus/Artifactory) provide
+access control. No custom signature verification is built in this iteration — the
+existing `GpgSignatureVerifier` in the Terraform bridge is a reference if needed later.
+
+**Maven BOM for version coordination:** A `casehub-plugin-bom` artifact declaring all
+published plugin versions would let consumers import the BOM and add plugin dependencies
+without specifying versions — matching the Quarkus BOM and Spring Boot BOM patterns.
+Complementary to the catalog (BOM handles versions, catalog handles metadata/discovery).
+Follow-up.
 
 ---
 
