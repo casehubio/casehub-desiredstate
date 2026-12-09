@@ -16,7 +16,6 @@ import io.casehub.yaml.step.catalog.CompositePluginRegistry;
 import io.casehub.yaml.step.eval.CatalogStepRunner;
 import io.casehub.yaml.step.eval.StepRunner;
 import io.casehub.yaml.step.eval.StructuralStepEvaluator;
-
 import io.quarkus.arc.DefaultBean;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.enterprise.inject.Instance;
@@ -96,6 +95,31 @@ public class PluginRuntimeBeans {
                 : (CredentialResolver) ref -> Map.of();
         return new YamlPluginActualStateAdapter(descriptors, evaluator, runner, credResolver);
     }
+
+    void onStartup(@jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event,
+                   Instance<NodeProvisioner> provisioners,
+                   PluginRegistry pluginRegistry) {
+        java.util.Set<String> registeredTypes = new java.util.HashSet<>();
+        provisioners.forEach(p -> p.handledTypes().forEach(t -> registeredTypes.add(t.value())));
+
+        java.util.Set<String> registeredPrimitives = new java.util.HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES);
+        registeredPrimitives.addAll(pluginRegistry.availableActions());
+
+        String runtimeVersion = RuntimeVersion.detect().version();
+
+        try {
+            List<PluginModel> models = discoverPluginModels(pluginRegistry);
+            var violations = PluginRequiresValidator.validate(
+                    models, runtimeVersion, registeredPrimitives, registeredTypes);
+            if (!violations.isEmpty()) {
+                throw new PluginValidationException("requires",
+                                                    PluginRequiresValidator.formatViolations(violations));
+            }
+        } catch (IOException e) {
+            LOG.severe("Failed to validate plugin requirements: " + e.getMessage());
+        }
+    }
+
 
     private Map<NodeType, PluginDescriptor> discoverDescriptorMap(PluginRegistry pluginRegistry) {
         Map<NodeType, PluginDescriptor> result = new LinkedHashMap<>();

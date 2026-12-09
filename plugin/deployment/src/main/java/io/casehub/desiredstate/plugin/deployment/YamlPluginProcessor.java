@@ -50,6 +50,17 @@ public class YamlPluginProcessor {
             PluginValidator.validatePlugin(np.model, typeRegistry, PluginValidator.BUILT_IN_PRIMITIVES);
             pluginItems.produce(new PluginBuildItem(np.fileName, np.model));
         }
+
+        var violations = io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.validate(
+            discovered.stream().map(NamedPlugin::model).toList(),
+            "unknown",
+            new HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES),
+            typeRegistry.keySet());
+
+        if (!violations.isEmpty()) {
+            throw new io.casehub.desiredstate.plugin.runtime.PluginValidationException("requires",
+                io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.formatViolations(violations));
+        }
     }
 
     static Map<String, String> scanNodeTypes(IndexView index) {
