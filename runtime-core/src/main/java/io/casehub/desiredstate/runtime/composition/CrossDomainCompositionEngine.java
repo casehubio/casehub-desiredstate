@@ -465,6 +465,42 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
         return Optional.empty();
     }
 
+    public Optional<CompilationResult> handleResolved(String tenancyId, String situationId, ActualState actual, DesiredStateGraphFactory factory) {
+        TenantCompositionState tenantState = tenantStates.get(tenancyId);
+        if (tenantState == null) {return Optional.empty();}
+
+        synchronized (recomposeLock) {
+            TenantCompositionState current = tenantStates.get(tenancyId);
+            if (current == null) {return Optional.empty();}
+
+            for (var entry : sortedRecompilers) {
+                SituationRecompiler recompiler  = entry.getKey();
+                DomainId            domainId    = entry.getValue();
+                DomainPhaseState    phaseState  = current.phases().get(domainId);
+                DesiredStateGraph   domainGraph = phaseState.currentGraph();
+
+                Optional<CompilationResult> result = recompiler.situationResolved(tenancyId, situationId, domainGraph, actual, factory);
+                if (result.isPresent()) {
+                    current = current.withPhase(domainId, current.phases().get(domainId).withResult(result.get()));
+
+                    Set<NodeType> newEffective = effectiveProvides(current.phases().get(domainId).currentGraph());
+                    current = current.withEffectiveProvides(domainId, newEffective);
+
+                    ProvidesChange change = detectProvidesChange(domainId, newEffective, tenantState);
+
+                    if (!change.isEmpty()) {
+                        current = cascadeRecompilation(domainId, change, current, tenancyId, actual, factory);
+                    }
+
+                    tenantStates.put(tenancyId, current);
+                    return result;
+                }
+            }
+        }
+        return Optional.empty();
+    }
+
+
     @Override
     public void onReconciliationCycleCompleted(String tenancyId, DesiredStateGraph desired, ActualState actual) {
         TenantCompositionState tenantState = tenantStates.get(tenancyId);

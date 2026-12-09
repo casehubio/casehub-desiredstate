@@ -52,6 +52,8 @@ class SituationRecompilerDispatchComposedTest {
     private CrossDomainCompositionEngine compositionEngine;
     private List<String> directRecompileCalls;
     private List<String> composedReplanCalls;
+    private List<String> composedResolvedCalls;
+    private List<String> directResolvedCalls;
     private DesiredStateGraph graphA;
     private DesiredStateGraph graphB;
     private List<ActiveSituation> activeSituations;
@@ -60,6 +62,8 @@ class SituationRecompilerDispatchComposedTest {
     void setUp() {
         directRecompileCalls = new ArrayList<>();
         composedReplanCalls = new ArrayList<>();
+        composedResolvedCalls = new ArrayList<>();
+        directResolvedCalls = new ArrayList<>();
         activeSituations = new ArrayList<>();
 
         DesiredStateGraphFactory graphFactory = new DefaultDesiredStateGraphFactory();
@@ -80,6 +84,12 @@ class SituationRecompilerDispatchComposedTest {
                 composedReplanCalls.add(tid + ":" + s.situationId());
                 return Optional.of(CompilationResult.single(c));
             }
+            @Override
+            public Optional<CompilationResult> situationResolved(String tid, String sitId,
+                    DesiredStateGraph c, ActualState a, DesiredStateGraphFactory f) {
+                composedResolvedCalls.add(tid + ":" + sitId);
+                return Optional.of(CompilationResult.single(c));
+            }
         };
 
         SituationRecompiler directRecompiler = new SituationRecompiler() {
@@ -87,6 +97,12 @@ class SituationRecompilerDispatchComposedTest {
             public Optional<CompilationResult> recompile(String tid, DesiredStateGraph c, ActualState a,
                     ActiveSituation s, DesiredStateGraphFactory f) {
                 directRecompileCalls.add(tid + ":" + s.situationId());
+                return Optional.of(CompilationResult.single(c));
+            }
+            @Override
+            public Optional<CompilationResult> situationResolved(String tid, String sitId,
+                    DesiredStateGraph c, ActualState a, DesiredStateGraphFactory f) {
+                directResolvedCalls.add(tid + ":" + sitId);
                 return Optional.of(CompilationResult.single(c));
             }
         };
@@ -241,10 +257,94 @@ class SituationRecompilerDispatchComposedTest {
         assertThat(composedReplanCalls).isEmpty();
     }
 
+    @Test
+    void resolvedDelegatesToCompositionEngineWhenActive() {
+        DesiredStateGraph composed = graphA.overlay(graphB);
+        loop.start("t1", composed);
+        compositionEngine.setTenantState("t1", compositionEngine.initTenantState());
+
+        SituationChangeEvent event = resolvedEvent("t1", "sit-1");
+        dispatch.handleSituationChange(event);
+
+        assertThat(composedResolvedCalls).containsExactly("t1:sit-1");
+        assertThat(directResolvedCalls).isEmpty();
+    }
+
+    @Test
+    void resolvedUsesDirectPathWhenNotComposed() {
+        loop.start("t1", graphA);
+
+        SituationChangeEvent event = resolvedEvent("t1", "sit-1");
+        var dispatchWithoutComposition = new SituationRecompilerDispatchCore(
+                new SituationRecompilerEngine(List.of(new SituationRecompiler() {
+                    @Override
+                    public Optional<CompilationResult> recompile(String tid, DesiredStateGraph c, ActualState a,
+                                                                 ActiveSituation s, DesiredStateGraphFactory f) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<CompilationResult> situationResolved(String tid, String sitId,
+                                                                         DesiredStateGraph c, ActualState a, DesiredStateGraphFactory f) {
+                        directResolvedCalls.add(tid + ":" + sitId);
+                        return Optional.of(CompilationResult.single(c));
+                    }
+                })),
+                lifecycleManager, loop,
+                new DefaultActualStateAdapterRouter(List.of()),
+                new DefaultDesiredStateGraphFactory(),
+                tenancyId -> activeSituations,
+                null);
+
+        dispatchWithoutComposition.handleSituationChange(event);
+
+        assertThat(directResolvedCalls).containsExactly("t1:sit-1");
+        assertThat(composedResolvedCalls).isEmpty();
+    }
+
+    @Test
+    void resolvedInComposedModeAppliesRecomposedGraph() {
+        DesiredStateGraph composed = graphA.overlay(graphB);
+        loop.start("t1", composed);
+        compositionEngine.setTenantState("t1", compositionEngine.initTenantState());
+
+        SituationChangeEvent event = resolvedEvent("t1", "sit-1");
+        dispatch.handleSituationChange(event);
+
+        DesiredStateGraph desired = loop.getDesired("t1");
+        assertThat(desired.nodes()).containsKey(NodeId.of("a1"));
+        assertThat(desired.nodes()).containsKey(NodeId.of("b1"));
+    }
+
+    @Test
+    void drainResolvedDelegatesToCompositionEngineWhenActive() {
+        DesiredStateGraph composed = graphA.overlay(graphB);
+        loop.start("t1", composed);
+        compositionEngine.setTenantState("t1", compositionEngine.initTenantState());
+
+        List<SituationRecompilerEngine.QueuedSituation> queued = List.of(
+                new SituationRecompilerEngine.QueuedSituation.Resolved("t1", "sit-drain",
+                                                                       new DefaultDesiredStateGraphFactory()));
+
+        dispatch.handleDrain("t1", queued);
+
+        assertThat(composedResolvedCalls).containsExactly("t1:sit-drain");
+        assertThat(directResolvedCalls).isEmpty();
+    }
+
+
     private SituationChangeEvent triggeredEvent(String tenancyId, String situationId) {
         var ctx = SituationContext.initial(situationId, "key-1", tenancyId, Instant.now())
                 .withDetection(new DetectionResult("g1", 0.9, DetectionSignal.DETECTED, Map.of()), Instant.now());
         return new SituationChangeEvent(tenancyId, situationId, "key-1",
                 SituationChangeEvent.ChangeType.TRIGGERED, ctx, Map.of());
     }
+
+    private SituationChangeEvent resolvedEvent(String tenancyId, String situationId) {
+        var ctx = SituationContext.initial(situationId, "key-1", tenancyId, Instant.now())
+                                  .withDetection(new DetectionResult("g1", 0.9, DetectionSignal.DETECTED, Map.of()), Instant.now());
+        return new SituationChangeEvent(tenancyId, situationId, "key-1",
+                                        SituationChangeEvent.ChangeType.RESOLVED, ctx, Map.of());
+    }
+
 }

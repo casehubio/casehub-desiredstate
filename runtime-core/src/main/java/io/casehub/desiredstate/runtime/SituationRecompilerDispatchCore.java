@@ -98,8 +98,13 @@ public class SituationRecompilerDispatchCore {
                 applyResult(tenancyId, result);
             }
             case RESOLVED -> {
-                Optional<CompilationResult> result = engine.situationResolved(
-                        tenancyId, event.situationId(), currentGraph, actual, graphFactory);
+                Optional<CompilationResult> result;
+                if (isComposedMode()) {
+                    result = compositionEngine.handleResolved(tenancyId, event.situationId(), actual, graphFactory);
+                } else {
+                    result = engine.situationResolved(
+                            tenancyId, event.situationId(), currentGraph, actual, graphFactory);
+                }
                 applyResult(tenancyId, result);
             }
             default -> { }
@@ -145,8 +150,13 @@ public class SituationRecompilerDispatchCore {
                     applyResult(tenancyId, result);
                 }
                 case SituationRecompilerEngine.QueuedSituation.Resolved r -> {
-                    Optional<CompilationResult> result = engine.situationResolved(
-                            tenancyId, r.situationId(), currentGraph, actual, r.factory());
+                    Optional<CompilationResult> result;
+                    if (isComposedMode()) {
+                        result = compositionEngine.handleResolved(tenancyId, r.situationId(), actual, r.factory());
+                    } else {
+                        result = engine.situationResolved(
+                                tenancyId, r.situationId(), currentGraph, actual, r.factory());
+                    }
                     applyResult(tenancyId, result);
                 }
             }
