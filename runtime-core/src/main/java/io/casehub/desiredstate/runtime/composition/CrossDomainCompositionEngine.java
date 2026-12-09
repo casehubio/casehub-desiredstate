@@ -500,7 +500,6 @@ public class CrossDomainCompositionEngine implements GlobalReconciliationListene
         return Optional.empty();
     }
 
-
     @Override
     public void onReconciliationCycleCompleted(String tenancyId, DesiredStateGraph desired, ActualState actual) {
         TenantCompositionState tenantState = tenantStates.get(tenancyId);

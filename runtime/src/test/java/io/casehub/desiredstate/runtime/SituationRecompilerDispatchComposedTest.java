@@ -332,6 +332,41 @@ class SituationRecompilerDispatchComposedTest {
         assertThat(directResolvedCalls).isEmpty();
     }
 
+    @Test
+    void drainResolvedUsesDirectPathWhenNotComposed() {
+        loop.start("t1", graphA);
+
+        var dispatchWithoutComposition = new SituationRecompilerDispatchCore(
+                new SituationRecompilerEngine(List.of(new SituationRecompiler() {
+                    @Override
+                    public Optional<CompilationResult> recompile(String tid, DesiredStateGraph c, ActualState a,
+                                                                 ActiveSituation s, DesiredStateGraphFactory f) {
+                        return Optional.empty();
+                    }
+
+                    @Override
+                    public Optional<CompilationResult> situationResolved(String tid, String sitId,
+                                                                         DesiredStateGraph c, ActualState a, DesiredStateGraphFactory f) {
+                        directResolvedCalls.add(tid + ":" + sitId);
+                        return Optional.of(CompilationResult.single(c));
+                    }
+                })),
+                lifecycleManager, loop,
+                new DefaultActualStateAdapterRouter(List.of()),
+                new DefaultDesiredStateGraphFactory(),
+                tenancyId -> activeSituations,
+                null);
+
+        List<SituationRecompilerEngine.QueuedSituation> queued = List.of(
+                new SituationRecompilerEngine.QueuedSituation.Resolved("t1", "sit-drain",
+                                                                       new DefaultDesiredStateGraphFactory()));
+
+        dispatchWithoutComposition.handleDrain("t1", queued);
+
+        assertThat(directResolvedCalls).containsExactly("t1:sit-drain");
+        assertThat(composedResolvedCalls).isEmpty();
+    }
+
 
     private SituationChangeEvent triggeredEvent(String tenancyId, String situationId) {
         var ctx = SituationContext.initial(situationId, "key-1", tenancyId, Instant.now())
