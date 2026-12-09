@@ -18,3 +18,4 @@
 | [2026-12-07-mdp05-cascade-recompilation.md](2026-12-07-mdp05-cascade-recompilation.md) | 2026-12-07 | Cascade recompilation: detecting provides-set changes and cascading to downstream domains |
 | [2026-12-08-mdp01-five-across-the-board.md](2026-12-08-mdp01-five-across-the-board.md) | 2026-12-08 | Five issues cleared: dead GOAP skeleton, adaptive planning mode, json-rpc migration, CDI context test, composed-mode dispatch fix |
 | [2026-12-09-mdp01-resolved-path-composition-gap.md](2026-12-09-mdp01-resolved-path-composition-gap.md) | 2026-12-09 | Fixing the RESOLVED path composition gap — domain isolation, tenant state, and cascade for situation resolution |
+| [2026-12-09-mdp02-making-plugin-requires-load-bearing.md](2026-12-09-mdp02-making-plugin-requires-load-bearing.md) | 2026-12-09 | Making PluginRequires load-bearing — startup/build-time validation and static catalog format |
