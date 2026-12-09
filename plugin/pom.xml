@@ -20,5 +20,6 @@
         <module>deployment</module>
         <module>spring</module>
         <module>testing</module>
+        <module>catalog</module>
     </modules>
 </project>
