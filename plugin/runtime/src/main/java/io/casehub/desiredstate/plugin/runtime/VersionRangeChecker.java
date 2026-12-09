@@ -73,16 +73,22 @@ public final class VersionRangeChecker {
 
         @Override
         public int compareTo(ComparableVersion other) {
-            String[] a = this.value.split("\\.");
-            String[] b = other.value.split("\\.");
-            int len = Math.max(a.length, b.length);
+            String[] a   = numericPart(this.value).split("\\.");
+            String[] b   = numericPart(other.value).split("\\.");
+            int      len = Math.max(a.length, b.length);
             for (int i = 0; i < len; i++) {
                 int ai = i < a.length ? Integer.parseInt(a[i]) : 0;
                 int bi = i < b.length ? Integer.parseInt(b[i]) : 0;
-                if (ai != bi) return Integer.compare(ai, bi);
+                if (ai != bi) {return Integer.compare(ai, bi);}
             }
             return 0;
         }
+
+        private static String numericPart(String version) {
+            int dash = version.indexOf('-');
+            return dash >= 0 ? version.substring(0, dash) : version;
+        }
+
     }
 
     private VersionRangeChecker() {}

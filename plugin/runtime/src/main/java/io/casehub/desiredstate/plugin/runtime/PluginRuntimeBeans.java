@@ -26,6 +26,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.URL;
 import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Enumeration;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -99,10 +101,10 @@ public class PluginRuntimeBeans {
     void onStartup(@jakarta.enterprise.event.Observes io.quarkus.runtime.StartupEvent event,
                    Instance<NodeProvisioner> provisioners,
                    PluginRegistry pluginRegistry) {
-        java.util.Set<String> registeredTypes = new java.util.HashSet<>();
+        Set<String> registeredTypes = new HashSet<>();
         provisioners.forEach(p -> p.handledTypes().forEach(t -> registeredTypes.add(t.value())));
 
-        java.util.Set<String> registeredPrimitives = new java.util.HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES);
+        Set<String> registeredPrimitives = new HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES);
         registeredPrimitives.addAll(pluginRegistry.availableActions());
 
         String runtimeVersion = RuntimeVersion.detect().version();

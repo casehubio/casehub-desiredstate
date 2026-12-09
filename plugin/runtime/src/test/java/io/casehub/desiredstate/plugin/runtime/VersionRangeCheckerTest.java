@@ -77,6 +77,22 @@ class VersionRangeCheckerTest {
         assertThat(VersionRangeChecker.contains("(1.0,2.0]", "2.0")).isTrue();
     }
 
+
+    @Test
+    void snapshotVersionMatchesRange() {
+        assertThat(VersionRangeChecker.contains("[0.1,1.0)", "0.4-SNAPSHOT")).isTrue();
+    }
+
+    @Test
+    void qualifiedVersionExcludedByRange() {
+        assertThat(VersionRangeChecker.contains("[1.0,2.0)", "0.4-SNAPSHOT")).isFalse();
+    }
+
+    @Test
+    void betaVersionMatchesRange() {
+        assertThat(VersionRangeChecker.contains("[1.0,2.0)", "1.5.0-beta1")).isTrue();
+    }
+
     @Test
     void malformedRangeThrows() {
         assertThatThrownBy(() -> VersionRangeChecker.contains("not-a-range", "1.0"))

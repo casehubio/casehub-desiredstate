@@ -51,6 +51,7 @@ public class YamlPluginProcessor {
             pluginItems.produce(new PluginBuildItem(np.fileName, np.model));
         }
 
+        // Runtime version not available at build time — runtimeVersionRange check deferred to startup
         var violations = io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.validate(
             discovered.stream().map(NamedPlugin::model).toList(),
             "unknown",

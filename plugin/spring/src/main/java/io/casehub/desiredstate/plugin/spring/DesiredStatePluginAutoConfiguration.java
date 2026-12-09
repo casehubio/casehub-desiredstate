@@ -4,8 +4,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import io.casehub.desiredstate.api.BeanRegistration;
 import io.casehub.desiredstate.plugin.model.PluginModel;
 import io.casehub.desiredstate.plugin.model.PluginParser;
+import io.casehub.desiredstate.api.NodeProvisioner;
 import io.casehub.desiredstate.plugin.runtime.PluginDescriptor;
 import io.casehub.desiredstate.plugin.runtime.PluginDiscovery;
+import io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator;
+import io.casehub.desiredstate.plugin.runtime.PluginValidationException;
+import io.casehub.desiredstate.plugin.runtime.PluginValidator;
+import io.casehub.desiredstate.plugin.runtime.RuntimeVersion;
 import io.casehub.yaml.core.condition.ConditionEvaluator;
 import io.casehub.yaml.plugin.api.MapServiceRegistry;
 import io.casehub.yaml.plugin.api.PluginRegistry;
@@ -27,7 +32,9 @@ import org.springframework.core.io.support.PathMatchingResourcePatternResolver;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.logging.Logger;
 
 @AutoConfiguration
@@ -104,25 +111,24 @@ public class DesiredStatePluginAutoConfiguration implements SmartInitializingSin
     }
 
     private void validatePluginRequires(List<PluginModel> plugins) {
-        java.util.Set<String> registeredTypes = new java.util.HashSet<>();
-        context.getBeansOfType(io.casehub.desiredstate.api.NodeProvisioner.class)
+        Set<String> registeredTypes = new HashSet<>();
+        context.getBeansOfType(NodeProvisioner.class)
                .values().forEach(p -> p.handledTypes().forEach(t -> registeredTypes.add(t.value())));
 
-        java.util.Set<String> registeredPrimitives = new java.util.HashSet<>(
-                io.casehub.desiredstate.plugin.runtime.PluginValidator.BUILT_IN_PRIMITIVES);
-        var pluginRegistry = context.getBeanProvider(PluginRegistry.class).getIfAvailable();
+        Set<String> registeredPrimitives = new HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES);
+        var         pluginRegistry       = context.getBeanProvider(PluginRegistry.class).getIfAvailable();
         if (pluginRegistry != null) {
             registeredPrimitives.addAll(pluginRegistry.availableActions());
         }
 
-        String runtimeVersion = io.casehub.desiredstate.plugin.runtime.RuntimeVersion.detect().version();
+        String runtimeVersion = RuntimeVersion.detect().version();
 
-        var violations = io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.validate(
+        var violations = PluginRequiresValidator.validate(
                 plugins, runtimeVersion, registeredPrimitives, registeredTypes);
 
         if (!violations.isEmpty()) {
-            throw new io.casehub.desiredstate.plugin.runtime.PluginValidationException("requires",
-                                                                                       io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.formatViolations(violations));
+            throw new PluginValidationException("requires",
+                                                PluginRequiresValidator.formatViolations(violations));
         }
     }
 
