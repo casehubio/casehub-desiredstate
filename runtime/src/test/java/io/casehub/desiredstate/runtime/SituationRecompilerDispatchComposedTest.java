@@ -1,9 +1,7 @@
 package io.casehub.desiredstate.runtime;
 
 import io.casehub.desiredstate.api.ActualState;
-import io.casehub.desiredstate.api.ActualStateAdapterRouter;
 import io.casehub.desiredstate.api.CompilationResult;
-import io.casehub.desiredstate.api.ActualStateAdapterRouter;
 import io.casehub.desiredstate.api.CompletionCondition;
 import io.casehub.desiredstate.api.DesiredNode;
 import io.casehub.desiredstate.api.DesiredStateGraph;
@@ -190,6 +188,57 @@ class SituationRecompilerDispatchComposedTest {
 
         assertThat(composedReplanCalls).containsExactly("t1:sit-cold");
         assertThat(directRecompileCalls).isEmpty();
+    }
+
+
+    @Test
+    void drainRecompileDelegatesToCompositionEngineWhenActive() {
+        DesiredStateGraph composed = graphA.overlay(graphB);
+        loop.start("t1", composed);
+        compositionEngine.setTenantState("t1", compositionEngine.initTenantState());
+
+        ActiveSituation situation = new ActiveSituation("sit-drain", "key-1", "t1", 0.9,
+                                                        Map.of(), Instant.now().minusSeconds(60), Instant.now(), 3);
+        List<SituationRecompilerEngine.QueuedSituation> queued = List.of(
+                new SituationRecompilerEngine.QueuedSituation.Recompile("t1", situation,
+                                                                        new DefaultDesiredStateGraphFactory()));
+
+        dispatch.handleDrain("t1", queued);
+
+        assertThat(composedReplanCalls).containsExactly("t1:sit-drain");
+        assertThat(directRecompileCalls).isEmpty();
+    }
+
+
+    @Test
+    void drainRecompileUsesDirectPathWhenNotComposed() {
+        loop.start("t1", graphA);
+
+        var dispatchWithoutComposition = new SituationRecompilerDispatchCore(
+                new SituationRecompilerEngine(List.of(new SituationRecompiler() {
+                    @Override
+                    public Optional<CompilationResult> recompile(String tid, DesiredStateGraph c, ActualState a,
+                                                                 ActiveSituation s, DesiredStateGraphFactory f) {
+                        directRecompileCalls.add(tid + ":" + s.situationId());
+                        return Optional.of(CompilationResult.single(c));
+                    }
+                })),
+                lifecycleManager, loop,
+                new DefaultActualStateAdapterRouter(List.of()),
+                new DefaultDesiredStateGraphFactory(),
+                tenancyId -> activeSituations,
+                null);
+
+        ActiveSituation situation = new ActiveSituation("sit-drain", "key-1", "t1", 0.9,
+                                                        Map.of(), Instant.now().minusSeconds(60), Instant.now(), 3);
+        List<SituationRecompilerEngine.QueuedSituation> queued = List.of(
+                new SituationRecompilerEngine.QueuedSituation.Recompile("t1", situation,
+                                                                        new DefaultDesiredStateGraphFactory()));
+
+        dispatchWithoutComposition.handleDrain("t1", queued);
+
+        assertThat(directRecompileCalls).containsExactly("t1:sit-drain");
+        assertThat(composedReplanCalls).isEmpty();
     }
 
     private SituationChangeEvent triggeredEvent(String tenancyId, String situationId) {

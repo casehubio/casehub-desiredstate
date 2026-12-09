@@ -135,8 +135,13 @@ public class SituationRecompilerDispatchCore {
 
             switch (q) {
                 case SituationRecompilerEngine.QueuedSituation.Recompile r -> {
-                    Optional<CompilationResult> result = engine.recompile(
-                            tenancyId, currentGraph, actual, r.situation(), r.factory());
+                    Optional<CompilationResult> result;
+                    if (isComposedMode()) {
+                        result = compositionEngine.handleReplan(tenancyId, actual, r.situation(), r.factory());
+                    } else {
+                        result = engine.recompile(
+                                tenancyId, currentGraph, actual, r.situation(), r.factory());
+                    }
                     applyResult(tenancyId, result);
                 }
                 case SituationRecompilerEngine.QueuedSituation.Resolved r -> {
