@@ -1,0 +1,91 @@
+name: casehub-desiredstate
+github: casehubio/casehub-desiredstate
+work_tracking: true
+routing:
+- artifact: adr
+  destination: project
+  notes: '`docs/adr/`'
+- artifact: specs
+  destination: project
+  notes: '`docs/specs/`'
+- artifact: blog
+  destination: project
+  notes: '`docs/blog/`'
+- artifact: plans
+  destination: workspace
+  notes: stay permanently
+- artifact: handover
+  destination: workspace
+documentation_index:
+- topic: Full module structure
+  document: docs/guides/contributor-guide.md
+  section: §Full Module Structure
+- topic: Graph internals (planner, loop, fault)
+  document: docs/guides/contributor-guide.md
+  section: §Internal Architecture
+- topic: Engine adapter architecture
+  document: docs/guides/contributor-guide.md
+  section: §Engine Adapter Architecture
+- topic: Bridge adapter architecture
+  document: docs/guides/contributor-guide.md
+  section: §Bridge Adapter Architecture
+- topic: CBR internals
+  document: docs/guides/contributor-guide.md
+  section: §CBR Internals
+- topic: Core extraction pattern
+  document: docs/guides/contributor-guide.md
+  section: §Core Extraction Pattern
+- topic: Dependencies
+  document: docs/guides/contributor-guide.md
+  section: §Dependencies
+- topic: Consumer SPIs & key abstractions
+  document: docs/guides/consumer-guide.md
+  section: §Key Abstractions
+- topic: Lifecycle management
+  document: docs/guides/consumer-guide.md
+  section: §Lifecycle Management
+- topic: Cross-domain composition
+  document: docs/guides/consumer-guide.md
+  section: §Cross-Domain Composition
+- topic: Spring Boot integration
+  document: docs/guides/consumer-guide.md
+  section: §Spring Boot Integration
+- topic: Bridge adapters (Terraform, Ansible)
+  document: docs/guides/consumer-guide.md
+  section: §Bridge Adapters
+- topic: Testing plugins
+  document: docs/guides/consumer-guide.md
+  section: §Testing Plugins
+- topic: Architecture & design decisions
+  document: ARC42STORIES.MD
+  section: —
+- topic: Research doc
+  document: docs/research/2026-06-07-desired-state-management-research.md
+  section: —
+- topic: Design spec
+  document: docs/specs/2026-06-12-generic-runtime-design.md
+  section: —
+build:
+  commands:
+  - 'mvn --batch-mode install                 # install all modules'
+  - 'mvn --batch-mode deploy -DskipTests      # CI only'
+  notes:
+  - '**Use `mvn` not `./mvnw`** — wrapper not configured.'
+repo_sections:
+- title: Ordering Rule
+  content: 'Pruning before growing: removals (leaves before roots) → suspensions → resumptions → additions (roots before leaves).
+    Ensures no dangling dependencies.
+
+
+    ---'
+critical_gotchas:
+- '**`@NodeTypeId` required for YAML-addressable NodeSpec classes.** Without it, the type registry can''t discover the class
+  — silent misconfiguration.'
+- '**`DriftPolicy` beans must declare `@Priority`.** First-EXEMPT-wins ordering is non-deterministic without it.'
+- '**`ExemptionStore` holds one exemption per node.** A second `grant()` silently replaces the first.'
+- '**`NodeProvisioner.supportsStatefulLifecycle()` defaults to `false`.** Without overriding, the runtime uses the stateless
+  path (deprovision/provision) instead of suspend/resume.'
+- '**`NoOpHumanNodeHandler` skips human-gated nodes.** If `humanGating` is set but no real handler is on the classpath, nodes
+  are silently skipped.'
+repo_key: desiredstate
+project_type: java
