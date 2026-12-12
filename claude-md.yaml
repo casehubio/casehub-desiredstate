@@ -76,8 +76,7 @@ repo_sections:
   content: 'Pruning before growing: removals (leaves before roots) → suspensions → resumptions → additions (roots before leaves).
     Ensures no dangling dependencies.
 
-
-    ---'
+    '
 critical_gotchas:
 - '**`@NodeTypeId` required for YAML-addressable NodeSpec classes.** Without it, the type registry can''t discover the class
   — silent misconfiguration.'

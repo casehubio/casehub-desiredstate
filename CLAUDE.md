@@ -115,7 +115,6 @@ mvn --batch-mode deploy -DskipTests      # CI only
 
 Pruning before growing: removals (leaves before roots) → suspensions → resumptions → additions (roots before leaves). Ensures no dangling dependencies.
 
----
 
 ---
 
