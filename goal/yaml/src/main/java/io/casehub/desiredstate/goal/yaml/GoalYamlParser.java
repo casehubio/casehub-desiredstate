@@ -170,6 +170,7 @@ public class GoalYamlParser {
             List<AnnotationArg>    args     = annotation.get().args();
             String                 capName  = null;
             String                 capSub   = null;
+            String                 resType  = null;
             List<ConsumedOutput>   consumes = new ArrayList<>();
             for (AnnotationArg arg : args) {
                 if (arg instanceof AnnotationArg.Positional p) {
@@ -177,6 +178,7 @@ public class GoalYamlParser {
                 } else if (arg instanceof AnnotationArg.Named n) {
                     if ("capability".equals(n.name())) {capName = n.value();}
                     else if ("sub".equals(n.name())) {capSub = n.value();}
+                    else if ("resource".equals(n.name())) {resType = n.value();}
                 } else if (arg instanceof AnnotationArg.NamedMap m && "consumes".equals(m.name())) {
                     for (var entry : m.values().entrySet()) {
                         consumes.add(new ConsumedOutput(entry.getKey(),
@@ -186,6 +188,8 @@ public class GoalYamlParser {
             }
             if (capName != null) {
                 result.add(GoalRequirement.capability(capName, capSub, consumes));
+            } else if (resType != null) {
+                result.add(GoalRequirement.resource(resType, consumes));
             } else if (!consumes.isEmpty() && !result.isEmpty()) {
                 GoalRequirement last = result.removeLast();
                 if (last instanceof GoalRequirement.Named named) {
@@ -224,6 +228,8 @@ public class GoalYamlParser {
                     String cap = item.get("capability").asText();
                     String sub = item.has("sub") ? item.get("sub").asText() : null;
                     result.add(GoalRequirement.capability(cap, sub));
+                } else if (item.isObject() && item.has("resource")) {
+                    result.add(GoalRequirement.resource(item.get("resource").asText()));
                 }
             });
         } else if (node.isTextual()) {

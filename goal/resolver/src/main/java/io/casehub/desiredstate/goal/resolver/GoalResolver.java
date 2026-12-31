@@ -187,6 +187,7 @@ public class GoalResolver implements GoalPlanner {
                         buildGraphFromWalk(provider.name(), registry, state, visited, resolved, edges);
                     }
                 }
+                case GoalRequirement.Resource ignored -> {}
             }
         }
         resolved.add(new ResolvedGoal(goal, state.isSatisfied(goal)));
@@ -204,6 +205,7 @@ public class GoalResolver implements GoalPlanner {
                     GoalDefinition provider = resolveCapability(cap, registry, g -> false);
                     if (provider != null && provider.name().equals(previousGoal)) return cap;
                 }
+                case GoalRequirement.Resource ignored -> {}
             }
         }
         return GoalRequirement.named(previousGoal);
@@ -264,6 +266,7 @@ public class GoalResolver implements GoalPlanner {
                         collectDeps(provider.name(), registry, state, visited, result);
                     }
                 }
+                case GoalRequirement.Resource ignored -> {}
             }
         }
         result.add(goal);

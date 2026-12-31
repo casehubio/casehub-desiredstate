@@ -38,11 +38,13 @@ public interface GoalRegistry {
                     }
                     yield capProviders.stream().anyMatch(state::isSatisfied);
                 }
+                case GoalRequirement.Resource ignored -> true;
             };
             if (!met) {
                 unmet.add(switch (req) {
                     case GoalRequirement.Named named -> named.goalName();
                     case GoalRequirement.Capability cap -> cap.sub() != null ? cap.name() + "/" + cap.sub() : cap.name();
+                    case GoalRequirement.Resource res -> res.resourceType();
                 });
             }
         }

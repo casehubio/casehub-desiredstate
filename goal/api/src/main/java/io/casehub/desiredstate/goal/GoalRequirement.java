@@ -21,6 +21,14 @@ public sealed interface GoalRequirement {
         }
     }
 
+    record Resource(String resourceType, List<ConsumedOutput> consumes) implements GoalRequirement {
+        public Resource {
+            Objects.requireNonNull(resourceType, "resourceType must not be null");
+            if (consumes == null) consumes = List.of();
+            consumes = List.copyOf(consumes);
+        }
+    }
+
     static GoalRequirement named(String goalName) {
         return new Named(goalName, List.of());
     }
@@ -40,4 +48,13 @@ public sealed interface GoalRequirement {
     static GoalRequirement capability(String name, String sub, List<ConsumedOutput> consumes) {
         return new Capability(name, sub, consumes);
     }
+
+    static GoalRequirement resource(String resourceType) {
+        return new Resource(resourceType, List.of());
+    }
+
+    static GoalRequirement resource(String resourceType, List<ConsumedOutput> consumes) {
+        return new Resource(resourceType, consumes);
+    }
+
 }

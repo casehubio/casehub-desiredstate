@@ -52,4 +52,21 @@ class GoalRequirementTest {
 
         assertThat(((GoalRequirement.Capability) req).sub()).isNull();
     }
+
+    @Test
+    void resourceRequirementHoldsResourceType() {
+        var req = GoalRequirement.resource("phone-number");
+
+        assertThat(req).isInstanceOf(GoalRequirement.Resource.class);
+        var res = (GoalRequirement.Resource) req;
+        assertThat(res.resourceType()).isEqualTo("phone-number");
+        assertThat(res.consumes()).isEmpty();
+    }
+
+    @Test
+    void resourceRequirementRejectsNull() {
+        assertThatThrownBy(() -> GoalRequirement.resource(null))
+                .isInstanceOf(NullPointerException.class);
+    }
+
 }

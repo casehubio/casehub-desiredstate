@@ -14,6 +14,7 @@ public record GoalEdge(String parent, String child, GoalRequirement requirement)
         return switch (requirement) {
             case GoalRequirement.Named n -> n.consumes();
             case GoalRequirement.Capability c -> c.consumes();
+            case GoalRequirement.Resource r -> r.consumes();
         };
     }
 

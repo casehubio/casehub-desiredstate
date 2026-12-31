@@ -79,6 +79,29 @@ class GoalYamlParserTest {
     }
 
     @Test
+    void parsesResourceRequirement() throws IOException {
+        String yaml = """
+                      playbook: "1.0"
+                      schema: goal
+                      ---
+                      #@goal(select-number)
+                      #@requires(resource: phone-number)
+                      
+                      satisfied-when:
+                        - resource-check:
+                            type: phone-number
+                      """;
+
+        GoalDefinition goal = parser.parse(yaml).goal();
+
+        assertThat(goal.requires()).hasSize(1);
+        GoalRequirement.Resource res = (GoalRequirement.Resource) goal.requires().getFirst();
+        assertThat(res.resourceType()).isEqualTo("phone-number");
+        assertThat(res.consumes()).isEmpty();
+    }
+
+
+    @Test
     void parsesGoapMetadata() throws IOException {
         String yaml = """
                       playbook: "1.0"
