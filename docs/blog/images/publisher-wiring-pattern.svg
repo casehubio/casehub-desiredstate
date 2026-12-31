@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 720 400" font-family="system-ui, -apple-system, sans-serif" font-size="13">
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="8" refY="3" orient="auto">
+      <path d="M0,0 L8,3 L0,6" fill="none" stroke="#374151" stroke-width="1.2"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="720" height="400" fill="#fafafa" rx="4"/>
+
+  <!-- Title -->
+  <text x="360" y="28" text-anchor="middle" font-size="15" font-weight="600" fill="#111827">Publisher vs Catalog: Two CDI patterns</text>
+
+  <!-- Left side: Publishers (plain objects) -->
+  <rect x="30" y="50" width="300" height="310" fill="#f0fdf4" stroke="#86efac" stroke-width="1.2" rx="6"/>
+  <text x="180" y="72" text-anchor="middle" font-size="13" font-weight="600" fill="#166534">Plain Objects — caller constructs</text>
+
+  <!-- StepCapabilityPublisher -->
+  <rect x="55" y="90" width="250" height="50" fill="white" stroke="#4ade80" stroke-width="1" rx="4"/>
+  <text x="180" y="112" text-anchor="middle" font-size="12" font-weight="500" fill="#166534">StepCapabilityPublisher</text>
+  <text x="180" y="128" text-anchor="middle" font-size="10" fill="#6b7280">new StepCapabilityPublisher(registry)</text>
+
+  <!-- ResourceCapabilityPublisher -->
+  <rect x="55" y="155" width="250" height="50" fill="white" stroke="#4ade80" stroke-width="1" rx="4"/>
+  <text x="180" y="177" text-anchor="middle" font-size="12" font-weight="500" fill="#166534">ResourceCapabilityPublisher</text>
+  <text x="180" y="193" text-anchor="middle" font-size="10" fill="#6b7280">new ResourceCapabilityPublisher(plugins)</text>
+
+  <!-- Why box -->
+  <rect x="55" y="225" width="250" height="110" fill="#dcfce7" stroke="none" rx="4"/>
+  <text x="70" y="245" font-size="11" fill="#166534" font-weight="500">Why plain objects:</text>
+  <text x="70" y="263" font-size="10.5" fill="#374151">• Constructor deps have no CDI provider</text>
+  <text x="70" y="279" font-size="10.5" fill="#374151">• PluginRegistry is runtime-specific</text>
+  <text x="70" y="295" font-size="10.5" fill="#374151">• CDI validates ALL beans at startup</text>
+  <text x="70" y="311" font-size="10.5" fill="#374151">• Breaks modules that don't wire a</text>
+  <text x="70" y="325" font-size="10.5" fill="#374151">  registry (e.g. persistence-jpa)</text>
+
+  <!-- Right side: Catalog (CDI-managed) -->
+  <rect x="390" y="50" width="300" height="310" fill="#eff6ff" stroke="#93c5fd" stroke-width="1.2" rx="6"/>
+  <text x="540" y="72" text-anchor="middle" font-size="13" font-weight="600" fill="#1e40af">CDI-Managed — container wires</text>
+
+  <!-- DefaultPluginCatalog -->
+  <rect x="415" y="90" width="250" height="50" fill="white" stroke="#60a5fa" stroke-width="1" rx="4"/>
+  <text x="540" y="112" text-anchor="middle" font-size="12" font-weight="500" fill="#1e40af">DefaultPluginCatalog</text>
+  <text x="540" y="128" text-anchor="middle" font-size="10" fill="#6b7280">@ApplicationScoped</text>
+
+  <!-- NoOpPluginCatalogStore -->
+  <rect x="415" y="155" width="250" height="50" fill="white" stroke="#60a5fa" stroke-width="1" rx="4"/>
+  <text x="540" y="177" text-anchor="middle" font-size="12" font-weight="500" fill="#1e40af">NoOpPluginCatalogStore</text>
+  <text x="540" y="193" text-anchor="middle" font-size="10" fill="#6b7280">@DefaultBean — displaced by real stores</text>
+
+  <!-- Why box -->
+  <rect x="415" y="225" width="250" height="110" fill="#dbeafe" stroke="none" rx="4"/>
+  <text x="430" y="245" font-size="11" fill="#1e40af" font-weight="500">Why CDI-managed:</text>
+  <text x="430" y="263" font-size="10.5" fill="#374151">• Store SPI has a @DefaultBean (NoOp)</text>
+  <text x="430" y="279" font-size="10.5" fill="#374151">• Catalog is a singleton registry</text>
+  <text x="430" y="295" font-size="10.5" fill="#374151">• All constructor deps resolvable</text>
+  <text x="430" y="311" font-size="10.5" fill="#374151">• Real stores displace NoOp via</text>
+  <text x="430" y="325" font-size="10.5" fill="#374151">  @DefaultBean displacement</text>
+
+  <!-- Arrow from publisher to catalog -->
+  <line x1="305" y1="115" x2="410" y2="115" stroke="#374151" stroke-width="1.2" marker-end="url(#arrow)" stroke-dasharray="5,3"/>
+  <text x="358" y="108" text-anchor="middle" font-size="10" fill="#6b7280">publishes to</text>
+
+  <!-- Bottom label -->
+  <text x="360" y="385" text-anchor="middle" font-size="11" fill="#6b7280" font-style="italic">The pattern: publishers are adapters, not services — they don't need lifecycle management</text>
+</svg>
