@@ -7,7 +7,7 @@ import io.casehub.desiredstate.plugin.model.PluginParser;
 import io.casehub.desiredstate.api.NodeProvisioner;
 import io.casehub.desiredstate.plugin.runtime.PluginDescriptor;
 import io.casehub.desiredstate.plugin.runtime.PluginDiscovery;
-import io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator;
+
 import io.casehub.desiredstate.plugin.runtime.PluginValidationException;
 import io.casehub.desiredstate.plugin.runtime.PluginValidator;
 import io.casehub.desiredstate.plugin.runtime.RuntimeVersion;
@@ -123,12 +123,24 @@ public class DesiredStatePluginAutoConfiguration implements SmartInitializingSin
 
         String runtimeVersion = RuntimeVersion.detect().version();
 
-        var violations = PluginRequiresValidator.validate(
-                plugins, runtimeVersion, registeredPrimitives, registeredTypes);
+        Set<String> availableCapabilities = new HashSet<>();
+        for (String prim : registeredPrimitives) {
+            availableCapabilities.add("step.primitive:" + prim);
+        }
+        for (String type : registeredTypes) {
+            availableCapabilities.add("resource.type:" + type);
+        }
+        List<io.casehub.plugin.manifest.PluginManifest> manifests = plugins.stream()
+            .map(m -> new io.casehub.plugin.manifest.PluginManifest(
+                new io.casehub.plugin.manifest.PluginIdentity(m.header().type(), m.header().version(), null),
+                m.header().capabilities(), null, null, null))
+            .toList();
+        var violations = io.casehub.plugin.manifest.CapabilityValidator.validate(
+                manifests, runtimeVersion, availableCapabilities);
 
         if (!violations.isEmpty()) {
             throw new PluginValidationException("requires",
-                                                PluginRequiresValidator.formatViolations(violations));
+                                                io.casehub.plugin.manifest.CapabilityValidator.formatViolations(violations));
         }
     }
 

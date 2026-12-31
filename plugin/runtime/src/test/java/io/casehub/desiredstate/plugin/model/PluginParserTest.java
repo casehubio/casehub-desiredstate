@@ -88,18 +88,26 @@ class PluginParserTest {
     }
 
     @Test
-    void parseRequiresSection() throws IOException {
+    void parseCapabilitiesSection() throws IOException {
         var yaml = """
                    plugin:
-                     type: requires-test
+                     type: capabilities-test
                      version: 1.0.0
-                     requires:
-                       runtime: ">=1.0.0"
-                       primitives:
-                         - rest-call
-                         - compare-state
-                       types:
-                         - human-review
+                     capabilities:
+                       provides:
+                         - namespace: resource.type
+                           name: capabilities-test
+                           constraint: "1.0.0"
+                       requires:
+                         - namespace: runtime
+                           name: casehub
+                           constraint: "[1.0,2.0)"
+                         - namespace: step.primitive
+                           name: rest-call
+                         - namespace: step.primitive
+                           name: compare-state
+                         - namespace: resource.type
+                           name: human-review
                    spec:
                      fields:
                        name: { type: string, required: true }
@@ -123,17 +131,20 @@ class PluginParserTest {
                    ras:
                      situations: []
                    """;
-        var            model = PluginParser.parse(new ByteArrayInputStream(yaml.getBytes()));
-        PluginRequires req   = model.header().requires();
-        assertThat(req.runtimeVersionRange()).contains(">=1.0.0");
-        assertThat(req.primitives()).containsExactly("rest-call", "compare-state");
-        assertThat(req.types()).containsExactly("human-review");
+        var model = PluginParser.parse(new ByteArrayInputStream(yaml.getBytes()));
+        var caps = model.header().capabilities();
+        assertThat(caps.provides()).hasSize(1);
+        assertThat(caps.provides().get(0).namespace()).isEqualTo("resource.type");
+        assertThat(caps.requires()).hasSize(4);
+        assertThat(caps.requires().stream().map(c -> c.namespace() + ":" + c.name()).toList())
+            .containsExactly("runtime:casehub", "step.primitive:rest-call",
+                             "step.primitive:compare-state", "resource.type:human-review");
     }
 
     @Test
-    void missingRequiresDefaultsToNone() throws IOException {
+    void missingCapabilitiesDefaultsToNone() throws IOException {
         var model = parseTestResource();
-        assertThat(model.header().requires()).isEqualTo(PluginRequires.NONE);
+        assertThat(model.header().capabilities()).isEqualTo(io.casehub.plugin.manifest.PluginCapabilities.NONE);
     }
 
     @Test
@@ -203,14 +214,15 @@ class PluginParserTest {
     }
 
     @Test
-    void partialRequiresSectionParsesDefaults() throws IOException {
+    void partialCapabilitiesSection_requiresOnly() throws IOException {
         var yaml = """
                    plugin:
-                     type: partial-req
+                     type: partial-caps
                      version: 1.0.0
-                     requires:
-                       primitives:
-                         - rest-call
+                     capabilities:
+                       requires:
+                         - namespace: step.primitive
+                           name: rest-call
                    spec:
                      fields:
                        name: { type: string, required: true }
@@ -234,11 +246,11 @@ class PluginParserTest {
                    ras:
                      situations: []
                    """;
-        var            model = PluginParser.parse(new ByteArrayInputStream(yaml.getBytes()));
-        PluginRequires req   = model.header().requires();
-        assertThat(req.runtimeVersionRange()).isEmpty();
-        assertThat(req.primitives()).containsExactly("rest-call");
-        assertThat(req.types()).isEmpty();
+        var model = PluginParser.parse(new ByteArrayInputStream(yaml.getBytes()));
+        var caps = model.header().capabilities();
+        assertThat(caps.provides()).isEmpty();
+        assertThat(caps.requires()).hasSize(1);
+        assertThat(caps.requires().get(0).name()).isEqualTo("rest-call");
     }
 
 

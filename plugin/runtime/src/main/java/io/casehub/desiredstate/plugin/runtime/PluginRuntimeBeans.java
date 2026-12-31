@@ -111,11 +111,23 @@ public class PluginRuntimeBeans {
 
         try {
             List<PluginModel> models = discoverPluginModels(pluginRegistry);
-            var violations = PluginRequiresValidator.validate(
-                    models, runtimeVersion, registeredPrimitives, registeredTypes);
+            Set<String> availableCapabilities = new HashSet<>();
+            for (String prim : registeredPrimitives) {
+                availableCapabilities.add("step.primitive:" + prim);
+            }
+            for (String type : registeredTypes) {
+                availableCapabilities.add("resource.type:" + type);
+            }
+            List<io.casehub.plugin.manifest.PluginManifest> manifests = models.stream()
+                .map(m -> new io.casehub.plugin.manifest.PluginManifest(
+                    new io.casehub.plugin.manifest.PluginIdentity(m.header().type(), m.header().version(), null),
+                    m.header().capabilities(), null, null, null))
+                .toList();
+            var violations = io.casehub.plugin.manifest.CapabilityValidator.validate(
+                    manifests, runtimeVersion, availableCapabilities);
             if (!violations.isEmpty()) {
                 throw new PluginValidationException("requires",
-                                                    PluginRequiresValidator.formatViolations(violations));
+                                                    io.casehub.plugin.manifest.CapabilityValidator.formatViolations(violations));
             }
         } catch (IOException e) {
             LOG.severe("Failed to validate plugin requirements: " + e.getMessage());

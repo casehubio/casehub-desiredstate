@@ -97,19 +97,32 @@ public class PluginParser {
             });
         }
 
-        PluginRequires requires = parseRequires(node.get("requires"));
+        io.casehub.plugin.manifest.PluginCapabilities capabilities = parseCapabilities(node.get("capabilities"));
         return new PluginHeader(type, version, resyncInterval, Map.copyOf(auth),
-                                description, requires);
+                                description, capabilities);
     }
 
-    private static PluginRequires parseRequires(JsonNode node) {
+    private static io.casehub.plugin.manifest.PluginCapabilities parseCapabilities(JsonNode node) {
         if (node == null || node.isMissingNode()) {
-            return PluginRequires.NONE;
+            return io.casehub.plugin.manifest.PluginCapabilities.NONE;
         }
-        Optional<String> runtime    = Optional.ofNullable(textOrNull(node, "runtime"));
-        List<String>     primitives = textList(node, "primitives");
-        List<String>     types      = textList(node, "types");
-        return new PluginRequires(runtime, primitives, types);
+        List<io.casehub.plugin.manifest.Capability> provides = parseCapabilityList(node.get("provides"));
+        List<io.casehub.plugin.manifest.Capability> requires = parseCapabilityList(node.get("requires"));
+        return new io.casehub.plugin.manifest.PluginCapabilities(provides, requires);
+    }
+
+    private static List<io.casehub.plugin.manifest.Capability> parseCapabilityList(JsonNode node) {
+        if (node == null || !node.isArray()) {
+            return List.of();
+        }
+        List<io.casehub.plugin.manifest.Capability> caps = new java.util.ArrayList<>();
+        for (JsonNode item : node) {
+            String namespace = requireText(item, "namespace", "capability.namespace");
+            String name = requireText(item, "name", "capability.name");
+            String constraint = textOrNull(item, "constraint");
+            caps.add(new io.casehub.plugin.manifest.Capability(namespace, name, constraint));
+        }
+        return List.copyOf(caps);
     }
 
 

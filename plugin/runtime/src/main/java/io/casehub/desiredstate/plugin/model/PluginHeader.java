@@ -1,5 +1,7 @@
 package io.casehub.desiredstate.plugin.model;
 
+import io.casehub.plugin.manifest.PluginCapabilities;
+
 import java.util.Map;
 
 public record PluginHeader(
@@ -8,5 +10,9 @@ public record PluginHeader(
         String resyncInterval,
         Map<String, PluginAuthStanza> auth,
         String description,
-        PluginRequires requires
-) {}
+        PluginCapabilities capabilities
+) {
+    public PluginHeader {
+        if (capabilities == null) { capabilities = PluginCapabilities.NONE; }
+    }
+}

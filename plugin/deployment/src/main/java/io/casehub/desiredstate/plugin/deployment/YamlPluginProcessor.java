@@ -51,16 +51,24 @@ public class YamlPluginProcessor {
             pluginItems.produce(new PluginBuildItem(np.fileName, np.model));
         }
 
-        // Runtime version not available at build time — runtimeVersionRange check deferred to startup
-        var violations = io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.validate(
-            discovered.stream().map(NamedPlugin::model).toList(),
-            "unknown",
-            new HashSet<>(PluginValidator.BUILT_IN_PRIMITIVES),
-            typeRegistry.keySet());
+        Set<String> availableCapabilities = new HashSet<>();
+        for (String prim : PluginValidator.BUILT_IN_PRIMITIVES) {
+            availableCapabilities.add("step.primitive:" + prim);
+        }
+        for (String type : typeRegistry.keySet()) {
+            availableCapabilities.add("resource.type:" + type);
+        }
+        List<io.casehub.plugin.manifest.PluginManifest> manifests = discovered.stream()
+            .map(np -> new io.casehub.plugin.manifest.PluginManifest(
+                new io.casehub.plugin.manifest.PluginIdentity(np.model().header().type(), np.model().header().version(), null),
+                np.model().header().capabilities(), null, null, null))
+            .toList();
+        var violations = io.casehub.plugin.manifest.CapabilityValidator.validate(
+            manifests, "unknown", availableCapabilities);
 
         if (!violations.isEmpty()) {
             throw new io.casehub.desiredstate.plugin.runtime.PluginValidationException("requires",
-                io.casehub.desiredstate.plugin.runtime.PluginRequiresValidator.formatViolations(violations));
+                io.casehub.plugin.manifest.CapabilityValidator.formatViolations(violations));
         }
     }
 

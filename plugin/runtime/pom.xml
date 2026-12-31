@@ -39,6 +39,10 @@
         </dependency>
         <dependency>
             <groupId>io.casehub</groupId>
+            <artifactId>casehub-platform-plugin-manifest-api</artifactId>
+        </dependency>
+        <dependency>
+            <groupId>io.casehub</groupId>
             <artifactId>casehub-ras-api</artifactId>
         </dependency>
         <dependency>
